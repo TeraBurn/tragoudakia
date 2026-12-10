@@ -199,7 +199,7 @@
           <option value="off" data-i="vol_off"></option>
         </select></label>
       <label><span data-i="folder"></span>
-        <input type="text" id="folder" list="folderList" data-i-ph="folder_ph" style="width:180px"></label>
+        <input type="text" id="folder" list="folderList" data-i-ph="folder_ph" style="width:235px"></label>
       <datalist id="folderList"></datalist>
       <span class="spacer"></span>
       <span class="hint" id="boxHint" style="margin:0"></span>
@@ -503,7 +503,9 @@ const I18N = {
     err_not_found: "Song not found.", err_update_busy: "Wait until the songs are finished, then update.",
   },
 };
-let lang = localStorage.getItem("lang") || "el";
+// ?lang=en in the address picks the language too (used for the README pictures).
+let lang = new URLSearchParams(location.search).get("lang") || localStorage.getItem("lang") || "el";
+if (!["el", "en"].includes(lang)) lang = "el";
 function t(k, a = {}) {
   const v = I18N[lang][k] ?? I18N.en[k] ?? k;
   return typeof v === "function" ? v(a) : v;

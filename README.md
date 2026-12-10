@@ -1,66 +1,287 @@
-<p align="center"><img src="icon.png" width="96" alt=""></p>
+<p align="center"><img src="icon.png" width="104" alt=""></p>
 
-# Τραγουδάκια (Tragoudakia)
+<h1 align="center">Τραγουδάκια · Tragoudakia</h1>
 
-**Τραγούδια από το YouTube σε MP3 για το αυτοκίνητο.** · *YouTube songs to MP3 for the car.*
-[English below](#english)
+<p align="center">
+  <b>Τραγούδια από το YouTube σε MP3 για το αυτοκίνητο</b><br>
+  <i>YouTube songs to MP3 for the car</i><br>
+  Windows · Mac
+</p>
 
-Μια μικρή εφαρμογή για Windows. Γράφεις ένα τραγούδι ή επικολλάς συνδέσμους
-YouTube (βίντεο ή ολόκληρες λίστες), και φτιάχνει MP3 που παίζουν τα
-ραδιόφωνα αυτοκινήτου, με σωστά ελληνικά ονόματα. Μετά τα αντιγράφει σε USB.
+<p align="center">
+  <a href="#el">Ελληνικά</a> · <a href="#en">English</a> · <a href="#dev">For developers</a>
+</p>
 
-## Κατέβασμα
-1. Από τη σελίδα [**Releases**](../../releases/latest) κατέβασε το **`Tragoudakia.exe`**.
-2. Διπλό κλικ. Δεν χρειάζεται εγκατάσταση.
-   Την πρώτη φορά τα Windows μπορεί να πουν «Τα Windows προστάτευσαν τον υπολογιστή σας»:
-   πάτα **Περισσότερες πληροφορίες → Εκτέλεση οπωσδήποτε**.
-
-Όταν βγαίνει νέα έκδοση, η εφαρμογή δείχνει το κουμπί **Ενημέρωση τώρα**: με ένα
-κλικ κατεβαίνει η νέα και ξανανοίγει μόνη της. Η έκδοση φαίνεται πάνω δίπλα στο όνομα.
-
-## Χρήση
-1. Γράψε ένα τραγούδι και πάτα **Enter** για αναζήτηση, μετά **+ Πρόσθεσε** – ή
-   επικόλλησε συνδέσμους (ένας σε κάθε γραμμή) και πάτα **Πάρε τα MP3**.
-2. Οι λίστες μπαίνουν σε δικό τους φάκελο, αριθμημένες (`01 - …`, `02 - …`) για να παίζουν με τη σειρά.
-3. Τα τραγούδια αποθηκεύονται στο **Μουσική\Τραγουδάκια** (αλλάζει από τις Ρυθμίσεις).
-4. Βάλε ένα USB στικάκι και πάτα **Αντιγραφή όλων στο USB**.
-
-Στη λίστα «Τα τραγούδια σου» μπορείς να **ακούσεις** ένα τραγούδι ή να το **σβήσεις** (πάει στον Κάδο Ανακύκλωσης).
-
-**Λίστες που μεγαλώνουν:** κάθε λίστα που κατεβάζεις μένει στο «Οι λίστες σου στο YouTube».
-Πρόσθεσε τραγούδια στη λίστα στο YouTube και πάτα **Νέα τραγούδια;** – κατεβαίνουν μόνο τα καινούργια.
-
-**Ήχος:** η προεπιλογή «Δυνατός & ίδιος σε όλα» κάνει όλα τα τραγούδια δυνατά και στην ίδια ένταση,
-χωρίς παραμόρφωση. Υπάρχει και «Πολύ δυνατός για τον δρόμο», «Πιο απαλός» και «Όπως είναι στο YouTube».
-
-Στις **⚙ Ρυθμίσεις**: κόψιμο σιωπής, κόψιμο ομιλιών μέσα σε video clips
-([SponsorBlock](https://sponsor.ajay.app)), τακτοποίηση τίτλων, χωρισμός μεγάλων συλλογών
-σε τραγούδια (τα παραμύθια μένουν ολόκληρα), εξώφυλλο, Greeklish για παλιά ραδιόφωνα,
-ποιότητα, γλώσσα (ΕΛ / EN) και φάκελος.
-
-**Συμβουλές για το ραδιόφωνο:** το στικάκι σε **FAT32**. Αν δείχνει `????` αντί για ελληνικά,
-άνοιξε το **Greeklish**. Αν κάποια τραγούδια δεν παίζουν, κλείσε το **Εξώφυλλο**.
+<p align="center"><img src="docs/songs-el.png" width="780" alt="Τραγουδάκια: η λίστα με τα τραγούδια σου"></p>
 
 ---
 
+<a id="el"></a>
+## Ελληνικά
+
+Μια μικρή εφαρμογή για **Windows** και **Mac**, φτιαγμένη για γονείς: γράφεις ένα τραγούδι ή
+επικολλάς έναν σύνδεσμο YouTube και σου φτιάχνει MP3 που παίζουν τα **ραδιόφωνα αυτοκινήτου**,
+με σωστά ελληνικά ονόματα. Μετά τα περνάει σε **USB στικάκι** με ένα κλικ.
+
+**Τι κάνει**
+- 🔎 **Αναζήτηση** τραγουδιών μέσα από την εφαρμογή, ή σύνδεσμοι YouTube (βίντεο ή ολόκληρες λίστες).
+- 🔊 **Ίδια, δυνατή ένταση** σε όλα τα τραγούδια, χωρίς παραμόρφωση. Δεν χρειάζεται να ανεβοκατεβάζεις την ένταση στον δρόμο.
+- ✂️ **Κόβει τη σιωπή** στην αρχή και στο τέλος, και τις **ομιλίες/εισαγωγές** μέσα σε video clips.
+- 🎬 **Μεγάλες συλλογές** («1 ώρα παιδικά τραγούδια») γίνονται **χωριστά τραγούδια**. Τα παραμύθια μένουν ολόκληρα.
+- 🏷️ **Ελληνικοί τίτλοι** και **εξώφυλλο** που δείχνει το ραδιόφωνο. Greeklish για παλιά ραδιόφωνα.
+- 📋 **Λίστες που μεγαλώνουν**: πρόσθεσε τραγούδια στη λίστα σου στο YouTube και η εφαρμογή κατεβάζει μόνο τα καινούργια.
+- 🚗 **Αντιγραφή στο USB** με τη σωστή σειρά. Όσα υπάρχουν ήδη στο στικάκι παραλείπονται.
+- ▶️ **Ακούς** τα τραγούδια μέσα στην εφαρμογή και **σβήνεις** όσα δεν θέλεις.
+- 🌐 Όλη η εφαρμογή στα **ελληνικά ή στα αγγλικά** (ΕΛ / EN πάνω δεξιά).
+- 🔄 **Ενημερώνεται μόνη της**: όταν βγαίνει νέα έκδοση, πατάς **Ενημέρωση τώρα**.
+
+### Κατέβασμα
+
+| Υπολογιστής | Κατέβασε |
+|---|---|
+| **Windows** 10 / 11 | [**Tragoudakia.exe**](https://github.com/TeraBurn/tragoudakia/releases/latest/download/Tragoudakia.exe) |
+| **Mac** με τσιπ Apple (M1, M2, M3, M4…) | [**Tragoudakia-mac-AppleSilicon.zip**](https://github.com/TeraBurn/tragoudakia/releases/latest/download/Tragoudakia-mac-AppleSilicon.zip) |
+| **Mac** με Intel | [**Tragoudakia-mac-Intel.zip**](https://github.com/TeraBurn/tragoudakia/releases/latest/download/Tragoudakia-mac-Intel.zip) |
+
+Δεν χρειάζεται εγκατάσταση, ούτε λογαριασμός. Όλες οι εκδόσεις είναι στη σελίδα [Releases](https://github.com/TeraBurn/tragoudakia/releases).
+
+**Τι Mac έχω;** Πάτα το μήλο πάνω αριστερά → **Σχετικά με αυτό το Mac**. Αν γράφει **Τσιπ: Apple M…**,
+πάρε το *AppleSilicon*. Αν γράφει **Επεξεργαστής: … Intel …**, πάρε το *Intel*.
+
+#### Πρώτο άνοιγμα στα Windows
+1. Διπλό κλικ στο **Tragoudakia.exe** (μπορείς να το βάλεις όπου θέλεις, π.χ. στην Επιφάνεια εργασίας).
+2. Αν εμφανιστεί «Τα Windows προστάτευσαν τον υπολογιστή σας», πάτα **Περισσότερες πληροφορίες → Εκτέλεση οπωσδήποτε**.
+   Αυτό γίνεται επειδή η εφαρμογή δεν έχει πληρωμένη ψηφιακή υπογραφή, και μόνο την πρώτη φορά.
+
+#### Πρώτο άνοιγμα στο Mac
+1. Άνοιξε το .zip (διπλό κλικ, αν δεν άνοιξε μόνο του) και **σύρε το Tragoudakia στις Εφαρμογές (Applications)**.
+2. Άνοιξέ το. Την πρώτη φορά το Mac θα πει ότι δεν μπορεί να ελέγξει την εφαρμογή, επειδή δεν είναι
+   υπογεγραμμένη από την Apple (κοστίζει). Πάτα **Τέλος** και μετά:
+   **Ρυθμίσεις συστήματος → Απόρρητο και ασφάλεια** → κάτω κάτω **Άνοιγμα οπωσδήποτε** → ξανά **Άνοιγμα**.
+   (Σε παλιότερα macOS αρκεί δεξί κλικ στην εφαρμογή → **Άνοιγμα**.)
+3. Την πρώτη φορά που θα αντιγράψεις σε USB, το Mac ρωτά αν επιτρέπεις πρόσβαση σε αφαιρούμενους τόμους: πάτα **Να επιτρέπεται**.
+
+> Γιατί στις Εφαρμογές; Αν την ανοίγεις κατευθείαν από τις Λήψεις, το Mac την τρέχει από ένα κρυφό
+> αντίγραφο και η αυτόματη ενημέρωση δεν μπορεί να την αντικαταστήσει (θα σου ανοίγει τη σελίδα λήψης).
+
+### Πώς το χρησιμοποιώ
+1. **Γράψε ένα τραγούδι** στο κουτί και πάτα **Enter**. Στα αποτελέσματα πάτα **+ Πρόσθεσε** σε όποιο θέλεις
+   (με το ▶ το βλέπεις πρώτα στο YouTube).
+2. Ή **επικόλλησε συνδέσμους YouTube**, έναν σε κάθε γραμμή (βίντεο ή λίστες), και πάτα **Πάρε τα MP3**.
+   Μπορείς να γράψεις και **πολλά ονόματα τραγουδιών**, ένα σε κάθε γραμμή (Shift+Enter για νέα γραμμή):
+   για το καθένα κατεβαίνει το πρώτο αποτέλεσμα.
+3. Προαιρετικά γράψε **Φάκελο** (π.χ. «Παιδικά») για να μπουν εκεί.
+4. Βάλε το **USB στικάκι** και πάτα **Αντιγραφή όλων στο USB**. Πριν το βγάλεις, κάνε «Εξαγωγή»
+   (Windows) ή πάτα ⏏ στο Finder (Mac).
+
+<p align="center"><img src="docs/search-el.png" width="780" alt="Αναζήτηση τραγουδιών"></p>
+
+- Οι **λίστες** μπαίνουν σε δικό τους φάκελο, αριθμημένες (`01 - …`, `02 - …`) για να παίζουν με τη σειρά.
+- Τα τραγούδια αποθηκεύονται στο **Μουσική › Τραγουδάκια** (αλλάζει από τις Ρυθμίσεις).
+- Στο «Τα τραγούδια σου» πατάς ▶ για να ακούσεις και 🗑 για να σβήσεις (πάει στον Κάδο, άρα επιστρέφεται).
+
+**Λίστες που μεγαλώνουν:** κάθε λίστα που κατεβάζεις μένει στο «Οι λίστες σου στο YouTube». Φτιάξε μια
+λίστα στο YouTube για τα παιδιά, πρόσθετε εκεί τραγούδια και πάτα **Νέα τραγούδια;**: κατεβαίνουν
+μόνο τα καινούργια, ακόμα κι αν τα παλιά τα έχεις ήδη μεταφέρει στο στικάκι.
+
+### Ήχος
+| Επιλογή | Τι κάνει |
+|---|---|
+| **Δυνατός & ίδιος σε όλα** (προτείνεται) | Όλα τα τραγούδια στην ίδια, δυνατή ένταση, χωρίς παραμόρφωση. |
+| **Πολύ δυνατός για τον δρόμο** | Ακόμα πιο δυνατά, και τα σιγανά σημεία ακούγονται πάνω από τον θόρυβο του δρόμου. |
+| **Πιο απαλός (για μικρά αυτιά)** | Ίδια ένταση σε όλα, αλλά πιο χαμηλά. |
+| **Όπως είναι στο YouTube** | Χωρίς αλλαγή στην ένταση. |
+
+### Ρυθμίσεις (⚙)
+| Ρύθμιση | Αρχικά | Τι κάνει |
+|---|:-:|---|
+| Κόψε τη σιωπή σε αρχή & τέλος | ✅ | Αφαιρεί τα αθόρυβα δευτερόλεπτα. |
+| Κόψε ομιλίες & εισαγωγές | ✅ | Βγάζει ομιλίες και εισαγωγές μέσα σε video clips, όπως τις σημειώνει η κοινότητα [SponsorBlock](https://sponsor.ajay.app). |
+| Τακτοποίηση τίτλων | ✅ | Βγάζει «(Official Video)», #hashtags κ.λπ. Τα τραγούδια του YouTube Music παίρνουν σωστό τίτλο, καλλιτέχνη και άλμπουμ. |
+| Χώρισε μεγάλες συλλογές σε τραγούδια | ✅ | Συλλογές 10+ λεπτών με κεφάλαια γίνονται χωριστά τραγούδια, σε δικό τους φάκελο. Παραμύθια και κινούμενα σχέδια μένουν ολόκληρα. |
+| Παράλειψε όσα κατέβηκαν ήδη | ✅ | Τίποτα δεν κατεβαίνει δύο φορές. |
+| Όλη η λίστα όταν το βίντεο είναι σε λίστα | ⬜ | Αν επικολλήσεις βίντεο από λίστα, κατεβαίνει όλη η λίστα. |
+| Εξώφυλλο | ✅ | Τετράγωνη εικόνα που δείχνει το ραδιόφωνο. |
+| Ονόματα σε Greeklish | ⬜ | Μόνο για παλιά ραδιόφωνα που δείχνουν `????` αντί για ελληνικά. |
+| Ποιότητα | 192 kbps | Ο ήχος του YouTube είναι περίπου 130–160 kbps, οπότε τα 192 κρατούν ήδη όλη την ποιότητα. |
+| Ταυτόχρονα | 3 | Πόσα τραγούδια φτιάχνονται μαζί. |
+
+Εκεί επίσης: **γλώσσα**, **φάκελος αποθήκευσης**, «Ξέχνα το ιστορικό λήψεων» και «Επαναφορά προτεινόμενων».
+
+### Ενημερώσεις
+Η εφαρμογή κοιτάζει μόνη της στο GitHub αν υπάρχει νέα έκδοση. Αν υπάρχει, εμφανίζεται πράσινη μπάρα με
+**Ενημέρωση τώρα**: κατεβαίνει η νέα, ελέγχεται ότι δεν είναι χαλασμένη και η εφαρμογή ξανανοίγει μόνη της.
+Τα τραγούδια, οι λίστες και οι ρυθμίσεις σου μένουν ως έχουν. Η έκδοση που έχεις φαίνεται πάνω, δίπλα στο όνομα.
+Επίσης, το κομμάτι που κατεβάζει από το YouTube ενημερώνεται μόνο του στο παρασκήνιο, ώστε να συνεχίζει να
+δουλεύει όταν αλλάζει το YouTube.
+
+### Συμβουλές για το ραδιόφωνο
+- Το στικάκι να είναι σε **FAT32** (τα στικάκια ως 32 GB συνήθως είναι ήδη).
+- Αν το ραδιόφωνο δείχνει `????` αντί για ελληνικά, άνοιξε το **Greeklish** και κατέβασέ τα ξανά σε νέο φάκελο.
+- Αν κάποια τραγούδια δεν παίζουν, κλείσε το **Εξώφυλλο**.
+
+### Συχνές ερωτήσεις
+<details>
+<summary><b>Σταμάτησαν ξαφνικά οι λήψεις / βγάζει λάθος από το YouTube</b></summary>
+
+Κλείσε και άνοιξε ξανά την εφαρμογή: στο μεταξύ μπορεί να έχει κατεβάσει μόνη της τη διόρθωση. Βίντεο με
+περιορισμό ηλικίας και ιδιωτικά βίντεο δεν κατεβαίνουν. Αν το YouTube ζητά να επιβεβαιώσεις ότι δεν είσαι
+bot, περίμενε λίγο και ξαναδοκίμασε.
+</details>
+
+<details>
+<summary><b>Δεν βλέπει το USB στικάκι</b></summary>
+
+Βγάλ' το και βάλ' το ξανά. Στο Mac, αν δεν έδωσες πρόσβαση: Ρυθμίσεις συστήματος → Απόρρητο και ασφάλεια →
+Αρχεία και φάκελοι → Tragoudakia → Αφαιρούμενοι τόμοι.
+</details>
+
+<details>
+<summary><b>Πού κρατά τα δεδομένα της; Πώς τη σβήνω τελείως;</b></summary>
+
+- Τραγούδια: **Μουσική › Τραγουδάκια** (ή ο φάκελος που διάλεξες).
+- Ρυθμίσεις & ιστορικό: Windows `%LOCALAPPDATA%\Tragoudakia`, Mac `~/Library/Application Support/Tragoudakia`.
+
+Για να τη σβήσεις, σβήσε την εφαρμογή και αυτόν τον φάκελο. Δεν γράφει τίποτα άλλο στον υπολογιστή.
+</details>
+
+### Ιδιωτικότητα
+Όλα γίνονται **στον δικό σου υπολογιστή**. Δεν υπάρχει λογαριασμός ούτε διαφημίσεις, και η εφαρμογή δεν
+στέλνει πουθενά τι κατεβάζεις. Συνδέεται μόνο με το YouTube (για τα τραγούδια), το SponsorBlock (για τις
+ομιλίες), το GitHub (για νέες εκδόσεις) και το PyPI (για ενημέρωση του yt-dlp).
+
+### Καλό να ξέρεις
+Η εφαρμογή είναι για **προσωπική χρήση**, π.χ. για να ακούνε τα παιδιά τα τραγούδια τους στο αυτοκίνητο.
+Σεβάσου τους δημιουργούς και τους [όρους του YouTube](https://www.youtube.com/t/terms). Αν μπορείς, στήριξε
+τα κανάλια που αγαπάτε.
+
+**Πρόβλημα ή ιδέα;** Γράψε στα [Issues](https://github.com/TeraBurn/tragoudakia/issues).
+
+---
+
+<a id="en"></a>
 ## English
-A small Windows app: type a song or paste YouTube links (videos or whole playlists) and it makes
-MP3s that car radios can play, with proper Greek names, then copies them to a USB stick.
-Download **`Tragoudakia.exe`** from [Releases](../../releases/latest) and double-click it; nothing
-to install. Switch the language with **ΕΛ / EN** at the top. When a new version is out, the app
-shows an **Update now** button and updates itself.
 
+<p align="center"><img src="docs/songs-en.png" width="780" alt="Tragoudakia: your songs"></p>
+
+A small app for **Windows** and **Mac**, made for parents: type a song or paste a YouTube link and it
+makes MP3s that **car radios** can play, with proper Greek (or any language) names. Then it copies them
+to a **USB stick** in one click. The whole app is available in **English and Greek** (ΕΛ / EN, top right).
+
+**What it does**
+- 🔎 **Search** for songs inside the app, or paste YouTube links (videos or whole playlists).
+- 🔊 **Same, loud volume** for every song, with no distortion: no more reaching for the volume knob.
+- ✂️ **Cuts silence** at the start and end, and **talking/intros** inside music videos.
+- 🎬 **Long collections** ("1 hour of kids songs") become **separate songs**. Cartoons and stories stay whole.
+- 🏷️ **Proper titles** and a **cover picture** for the radio's screen. Greeklish option for old radios.
+- 📋 **Growing playlists**: add songs to your playlist on YouTube and the app downloads only the new ones.
+- 🚗 **Copy to USB** in the right order; songs already on the stick are skipped.
+- ▶️ **Listen** to songs inside the app and **delete** the ones you don't want.
+- 🔄 **Updates itself**: when a new version is out, press **Update now**.
+
+### Download
+
+| Computer | Download |
+|---|---|
+| **Windows** 10 / 11 | [**Tragoudakia.exe**](https://github.com/TeraBurn/tragoudakia/releases/latest/download/Tragoudakia.exe) |
+| **Mac** with Apple chip (M1, M2, M3, M4…) | [**Tragoudakia-mac-AppleSilicon.zip**](https://github.com/TeraBurn/tragoudakia/releases/latest/download/Tragoudakia-mac-AppleSilicon.zip) |
+| **Mac** with Intel | [**Tragoudakia-mac-Intel.zip**](https://github.com/TeraBurn/tragoudakia/releases/latest/download/Tragoudakia-mac-Intel.zip) |
+
+Nothing to install, no account. All versions are on the [Releases](https://github.com/TeraBurn/tragoudakia/releases) page.
+**Which Mac do I have?** Apple menu → **About This Mac**: "Chip: Apple M…" → *AppleSilicon*; "Processor: … Intel" → *Intel*.
+
+**First start on Windows:** double-click **Tragoudakia.exe**. If Windows says "Windows protected your PC",
+click **More info → Run anyway** (the app has no paid code-signing certificate; this happens only once).
+
+**First start on Mac:**
+1. Open the .zip and **drag Tragoudakia into Applications**.
+2. Open it. The first time, macOS says it can't verify the app (it isn't signed by Apple, which costs money).
+   Click **Done**, then **System Settings → Privacy & Security** → at the bottom **Open Anyway** → **Open**.
+   (On older macOS: right-click the app → **Open**.)
+3. The first time you copy to USB, allow access to removable volumes.
+
+> Run it from Applications, not straight from Downloads: macOS runs apps opened from Downloads from a hidden
+> read-only copy, and the self-update can't replace it there (it opens the download page instead).
+
+### How to use it
+1. **Type a song** and press **Enter**. Press **+ Add** on the result you want (▶ opens it on YouTube first).
+2. Or **paste YouTube links**, one per line (videos or playlists), and press **Get MP3s**. You can also type
+   **several song names**, one per line (Shift+Enter for a new line); the top result of each is downloaded.
+3. Optionally type a **Folder** (e.g. "Kids songs") to put them in.
+4. Plug in a **USB stick** and press **Copy all songs to USB**. Eject it before you pull it out.
+
+<p align="center"><img src="docs/search-en.png" width="780" alt="Searching for songs"></p>
+
+- **Playlists** get their own folder, numbered `01 - …`, `02 - …` so the car plays them in order.
+- Songs are saved in **Music › Τραγουδάκια** (change it in Settings).
+- In *Your songs*, ▶ plays a song and 🗑 moves it to the Recycle Bin / Trash.
+- **Growing playlists:** every playlist you download is listed under *Your YouTube playlists*. Add songs to it on
+  YouTube, then press **New songs?** – only the new ones are downloaded.
+
+**Sound:** *Loud & even* (recommended) · *Extra loud for the road* (quiet parts lifted over road noise) ·
+*Softer* (little ears) · *As it is on YouTube*.
+
+**Settings (⚙):** cut silence at start & end ✅ · cut talking & intros ([SponsorBlock](https://sponsor.ajay.app)) ✅ ·
+tidy up song titles ✅ · split long song collections ✅ (cartoons and stories stay whole) · skip songs downloaded
+before ✅ · whole playlist when a video is in one ⬜ · cover picture ✅ · Greeklish names (old radios) ⬜ ·
+quality (192 kbps already keeps all of YouTube's ~130–160 kbps sound) · songs at the same time · language ·
+save folder · forget download history · back to recommended settings.
+
+**Updates:** the app checks GitHub for a new version and shows **Update now**; it downloads it, checks it isn't
+damaged and restarts by itself. Your songs, playlists and settings stay. The YouTube downloader inside the app also
+updates itself in the background, so it keeps working when YouTube changes.
+
+**Car radio tips:** format the stick as **FAT32**. If the radio shows `????` instead of Greek letters, turn on
+**Greeklish** and download again into a new folder. If some songs won't play, turn off **Cover picture**.
+
+**Downloads stopped working?** Close and reopen the app – it may have fetched a fix meanwhile. Age-restricted and
+private videos can't be downloaded.
+
+**Where is my data?** Songs: *Music › Τραγουδάκια*. Settings and history: `%LOCALAPPDATA%\Tragoudakia` (Windows),
+`~/Library/Application Support/Tragoudakia` (Mac). To remove the app, delete it and that folder.
+
+**Privacy:** everything runs **on your computer**. No account, no ads, nothing about what you download is sent anywhere.
+The app only talks to YouTube (songs), SponsorBlock (talking segments), GitHub (new versions) and PyPI (yt-dlp updates).
+
+**Please note:** this app is for **personal use**. Respect the creators and [YouTube's terms](https://www.youtube.com/t/terms),
+and support the channels you love.
+
+**Problem or idea?** Open an [issue](https://github.com/TeraBurn/tragoudakia/issues).
+
+---
+
+<a id="dev"></a>
 ## For developers
-Run from source (Windows, Python 3.12+): double-click **`Start Tragoudakia.bat`**, or
-```
-py -m venv .venv
-.venv\Scripts\pip install -r requirements.txt
-.venv\Scripts\python app.py            (add --browser to use the web browser instead of a window)
-```
-Build the .exe locally: `pip install -r requirements-build.txt`, then `pyinstaller Tragoudakia.spec`.
 
-**Publish a new version:** raise `APP_VERSION` in `version.py`, commit, then
-`git tag v1.1.0 && git push origin main v1.1.0`. GitHub builds `Tragoudakia.exe`
-([.github/workflows/release.yml](.github/workflows/release.yml)) and publishes the release;
-the apps already installed offer it as an update. The YouTube downloader (yt-dlp) inside the
-.exe also updates itself between versions.
+**Run from source** (Python 3.12+):
+```
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt        (Mac: .venv/bin/pip …)
+.venv\Scripts\python app.py                          (add --browser to use the web browser instead of a window)
+```
+On Windows you can also double-click **`Start Tragoudakia.bat`**.
+
+**How it works:** [app.py](app.py) is a small Flask server on `127.0.0.1:8765` (only this computer, with a
+Host-header check and a required `X-App` header on every POST) that serves [static/index.html](static/index.html)
+inside a [pywebview](https://pywebview.flowrl.com) window (Edge WebView2 on Windows, WebKit on Mac).
+[yt-dlp](https://github.com/yt-dlp/yt-dlp) (with [deno](https://deno.com) for YouTube's JavaScript) downloads,
+[FFmpeg](https://ffmpeg.org) (via imageio-ffmpeg) measures loudness (EBU R128), trims silence and encodes,
+[mutagen](https://mutagen.readthedocs.io) writes ID3v2.3 UTF-16 tags (what car radios read best).
+[updater.py](updater.py) keeps yt-dlp current inside the packaged app; [selfupdate.py](selfupdate.py) updates the app
+from GitHub releases. Text is translated in the page (`I18N` in index.html); the server sends message keys.
+
+**Build:** `pip install -r requirements-build.txt`, then `pyinstaller Tragoudakia.spec` →
+`dist/Tragoudakia.exe` (Windows) or `dist/Tragoudakia.app` (Mac). Check a build with
+`Tragoudakia --selftest result.json` (makes a real MP3 and checks ffmpeg, deno, yt-dlp, tags and loudness).
+
+**Release:** raise `APP_VERSION` in [version.py](version.py), commit, then
+```
+git tag v1.2.0
+git push origin main v1.2.0
+```
+[GitHub Actions](.github/workflows/release.yml) builds Windows + Mac (Apple Silicon and Intel), runs the self-test,
+checks that the window opens and that the Mac self-update works, then publishes the release with
+[these notes](.github/release-notes.md). Installed apps then offer **Update now**. Every push to `main` runs the
+same builds and tests without publishing.
+
+**Thanks to** yt-dlp, FFmpeg, SponsorBlock, pywebview, mutagen, Flask, deno, PyInstaller and send2trash.
