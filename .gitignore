@@ -1,0 +1,14 @@
+# Python / virtual environment
+.venv/
+__pycache__/
+*.pyc
+
+# Downloaded songs, temp files and personal settings
+MP3s/
+.work/
+settings.json
+*.mp3
+
+# Editor / tool folders
+.claude/
+.vscode/
