@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-title BackSeat Beats
+title Tragoudakia
 cd /d "%~dp0"
 
 if exist ".venv\Scripts\python.exe" goto update

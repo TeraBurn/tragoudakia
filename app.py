@@ -1,5 +1,5 @@
 """
-BackSeat Beats - YouTube songs to MP3 for the car.
+Tragoudakia (Τραγουδάκια) - YouTube songs to MP3 for the car.
 
 A small web app that runs only on this computer. Paste YouTube links
 (videos or playlists) or just type a song name, and it saves MP3 files
@@ -695,7 +695,7 @@ def main() -> None:
     if "--no-browser" not in sys.argv:
         threading.Timer(1.2, lambda: webbrowser.open(url)).start()
     print("=" * 60)
-    print(f"  BackSeat Beats is running at {url}")
+    print(f"  Tragoudakia is running at {url}")
     print(f"  Songs are saved to: {out_dir()}")
     print("  Keep this window open while you use it. Close it to stop.")
     print("=" * 60)

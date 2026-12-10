@@ -1,4 +1,4 @@
-# 🚗🎵 BackSeat Beats
+# 🚗🎵 Τραγουδάκια (Tragoudakia)
 
 **YouTube songs → MP3s for the car.**
 
@@ -7,7 +7,7 @@ playlists) or type a song name, and it saves MP3s that car radios can play.
 Greek titles are fully supported.
 
 ## Start it
-Double-click **`Start BackSeat Beats.bat`**. A black window opens (leave it open)
+Double-click **`Start Tragoudakia.bat`**. A black window opens (leave it open)
 and your browser opens at http://127.0.0.1:8765. Close the black window to stop.
 
 Each start also updates the downloader, which keeps it working when YouTube changes.
@@ -28,7 +28,7 @@ Each start also updates the downloader, which keeps it working when YouTube chan
 ## Install on another PC
 1. Install [Python](https://www.python.org/downloads/) (tick "Add python.exe to PATH").
 2. Download this project (green **Code** button → **Download ZIP**) and unzip it.
-3. Double-click **`Start BackSeat Beats.bat`**. The first start takes a minute or two.
+3. Double-click **`Start Tragoudakia.bat`**. The first start takes a minute or two.
 
 ## Car radio tips
 - Format the USB stick as **FAT32**.
