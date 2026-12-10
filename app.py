@@ -388,19 +388,55 @@ def sponsor_segments(video_id: str, duration: float) -> list[tuple[float, float]
     return merged
 
 
+# Words that show a long video is a collection of songs, or a cartoon/story
+# (which should stay in one piece). Accents are ignored when matching.
+SONG_WORDS = ("τραγουδ", "song", "rhyme", "lyric", "στιχο", "karaoke", "καραοκε", "music", "μουσικ",
+              "album", "medley", "νανουρισμ", "lullab", "καλαντα", "χορωδ", "hits", "μελωδ")
+STORY_WORDS = ("cartoon", "episode", "επεισοδ", "tv show", "κινουμενα σχεδια", "παραμυθ", "story", "stories",
+               "ιστορι", "season", "adventure", "περιπετει", "movie", "ταινια", "film")
+
+
+def _plain(text: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFD", text or "") if unicodedata.category(c) != "Mn").lower()
+
+
+def is_song_compilation(info: dict) -> bool:
+    """True for '1 hour of kids songs'-type videos, False for cartoons/stories.
+    Words in the title count most, then tags and the start of the description."""
+    title = _plain(info.get("title"))
+    tags = _plain(" ".join(info.get("tags") or []))
+    desc = _plain((info.get("description") or "")[:600])
+
+    def score(words: tuple[str, ...]) -> int:
+        return sum(3 * (w in title) + (w in tags) + (w in desc) for w in words)
+
+    songs = score(SONG_WORDS) + (3 if "Music" in (info.get("categories") or []) else 0)
+    return songs > 0 and songs > score(STORY_WORDS)
+
+
 def usable_chapters(info: dict) -> list[tuple[float, float, str]]:
-    """Chapters of a long compilation video ('1 hour of kids songs')."""
-    duration = info.get("duration") or 0
-    chapters = info.get("chapters") or []
-    if duration < SPLIT_MIN_SECONDS or len(chapters) < 3:
+    """Chapters of a long song compilation ('1 hour of kids songs')."""
+    duration = float(info.get("duration") or 0)
+    chapters = sorted(info.get("chapters") or [], key=lambda c: float(c.get("start_time") or 0))
+    if duration < SPLIT_MIN_SECONDS or len(chapters) < 3 or not is_song_compilation(info):
         return []
     out = []
-    for i, c in enumerate(chapters, 1):
-        start, end = float(c.get("start_time") or 0), float(c.get("end_time") or duration)
+    for i, c in enumerate(chapters):
+        start = float(c.get("start_time") or 0)
+        # Before download, chapters only have start times: a song ends where the next one starts.
+        end = float(c.get("end_time") or (chapters[i + 1].get("start_time") if i + 1 < len(chapters) else duration))
         if end - start >= MIN_CHAPTER_SECONDS:
-            title = re.sub(r"^\s*\d{1,3}\s*[.)\-–:]\s*", "", c.get("title") or "") or f"Part {i}"
+            title = re.sub(r"^\s*\d{1,3}\s*[.)\-–:]\s*", "", c.get("title") or "") or f"Part {i + 1}"
             out.append((start, end, title))
-    return out if len(out) >= 2 else []
+    if len(out) < 2:
+        return []
+    # Only trust chapters that look like a list of songs: they start near the
+    # beginning and none is far longer than the others (not 3 short bits + 50 min).
+    lengths = sorted(b - a for a, b, _ in out)
+    median = lengths[len(lengths) // 2]
+    if out[0][0] > 60 or lengths[-1] > max(10 * 60, 4 * median):
+        return []
+    return out
 
 
 # --------------------------------------------------------------------------

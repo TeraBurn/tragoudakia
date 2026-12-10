@@ -40,8 +40,9 @@ are already on the USB stick.
 - **Greeklish names** – only for old radios that can't show Greek letters.
 
 **Playlists & long videos**
-- **Split long compilations** – videos of 10+ minutes with chapters
+- **Split long song collections** – videos of 10+ minutes with chapters
   (e.g. "1 hour of kids songs") become separate songs in their own folder.
+  Cartoons and stories stay in one piece.
 - **Skip songs downloaded before** – nothing is downloaded twice.
 - **At once** (next to *Downloads*) – how many songs download at the same time.
 
