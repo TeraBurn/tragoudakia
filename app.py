@@ -2,12 +2,13 @@
 Tragoudakia (Τραγουδάκια) - YouTube songs to MP3 for the car.
 
 A small web app that runs only on this computer. Paste YouTube links
-(videos or playlists) or just type a song name, and it saves MP3 files
-that car radios can play, then copies them to a USB stick.
+(videos or playlists), search for songs, and it saves MP3 files that car
+radios can play, then copies them to a USB stick.
 """
 from __future__ import annotations
 
 import ctypes
+import hashlib
 import json
 import os
 import queue
@@ -15,11 +16,14 @@ import re
 import shutil
 import socket
 import string
+import subprocess
 import sys
 import threading
 import time
 import traceback
 import unicodedata
+import urllib.error
+import urllib.request
 import uuid
 import webbrowser
 from dataclasses import asdict, dataclass, field
@@ -28,16 +32,19 @@ from pathlib import Path
 import imageio_ffmpeg
 import yt_dlp
 from flask import Flask, abort, jsonify, request, send_from_directory
-from mutagen.id3 import ID3, TALB, TIT2, TPE1, TPE2, TRCK, ID3NoHeaderError
+from mutagen.id3 import APIC, ID3, TALB, TIT2, TPE1, TPE2, TRCK, ID3NoHeaderError
 
 APP_DIR = Path(__file__).resolve().parent
 STATIC_DIR = APP_DIR / "static"
 SETTINGS_FILE = APP_DIR / "settings.json"
+HISTORY_FILE = APP_DIR / "history.json"
+PLAYLISTS_FILE = APP_DIR / "playlists.json"
 WORK_DIR = APP_DIR / ".work"
 DEFAULT_OUT = APP_DIR / "MP3s"
 HOST = "127.0.0.1"
 PORT = 8765
-WORKERS = 2
+MAX_PARALLEL = 6
+DEFAULT_PARALLEL = 3
 
 # The "deno" JavaScript runtime (installed into the virtualenv) is needed by
 # yt-dlp to read YouTube pages. Put the venv's Scripts folder on PATH.
@@ -46,28 +53,50 @@ FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
 
 
 # --------------------------------------------------------------------------
-# Settings
+# Settings and small JSON "databases"
 # --------------------------------------------------------------------------
-def load_settings() -> dict:
-    s = {"output_dir": str(DEFAULT_OUT)}
-    try:
-        s.update(json.loads(SETTINGS_FILE.read_text(encoding="utf-8")))
-    except (OSError, ValueError):
-        pass
-    return s
+class JsonStore:
+    def __init__(self, path: Path, defaults: dict | None = None):
+        self.path = path
+        self.lock = threading.RLock()
+        self.data = dict(defaults or {})
+        try:
+            self.data.update(json.loads(path.read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            pass
+
+    def save(self) -> None:
+        with self.lock:
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(self.data, indent=1, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, self.path)
 
 
-SETTINGS = load_settings()
-
-
-def save_settings() -> None:
-    SETTINGS_FILE.write_text(json.dumps(SETTINGS, indent=2, ensure_ascii=False), encoding="utf-8")
+SETTINGS = JsonStore(SETTINGS_FILE, {"output_dir": str(DEFAULT_OUT), "parallel": DEFAULT_PARALLEL})
+# "<folder>|<video id>" -> {"title", "files", "no", "date"}: what was already downloaded where.
+HISTORY = JsonStore(HISTORY_FILE)
+# playlist id -> {"url", "title", "folder", "count", "updated", "new"}: playlists to keep up to date.
+PLAYLISTS = JsonStore(PLAYLISTS_FILE)
 
 
 def out_dir() -> Path:
-    p = Path(SETTINGS["output_dir"])
+    p = Path(SETTINGS.data["output_dir"])
     p.mkdir(parents=True, exist_ok=True)
     return p
+
+
+def in_history(folder: str, video_id: str | None) -> bool:
+    with HISTORY.lock:
+        return bool(video_id) and f"{folder}|{video_id}" in HISTORY.data
+
+
+def add_history(folder: str, video_id: str | None, title: str, files: list[str], no: int) -> None:
+    if not video_id:
+        return
+    with HISTORY.lock:
+        HISTORY.data[f"{folder}|{video_id}"] = {"title": title, "files": files, "no": no,
+                                                 "date": time.strftime("%Y-%m-%d %H:%M")}
+        HISTORY.save()
 
 
 # --------------------------------------------------------------------------
@@ -93,6 +122,7 @@ def clean_title(title: str) -> str:
     t = re.sub(r"\s+[-–—]\s+[^-–—]*\b(?:official|επίσημο|επισημο)\b[^-–—]*$", "", t, flags=re.I)
     t = re.sub(r"\.(?:flv|mp4|avi|wmv|mkv|mov|mp3|webm)\s*$", "", t, flags=re.I)  # 'Song.flv'
     t = re.sub(r"^@", "", t)
+    t = re.sub(r"\s*\bM/V\s*$", "", t, flags=re.I)  # 'Song M/V'
     t = re.sub(r"\s{2,}", " ", t).strip(" -–—_.,:")
     return t or original or "track"
 
@@ -157,6 +187,222 @@ def strip_topic(name: str | None) -> str:
     return name.strip()
 
 
+def display_title(raw: str, opts: dict) -> str:
+    t = clean_title(raw) if opts.get("clean_titles", True) else unicodedata.normalize("NFC", raw or "track")
+    # Emoji and symbols show up as boxes on car radios.
+    t = "".join(c for c in t if unicodedata.category(c) not in ("So", "Sk", "Cs", "Co", "Cn", "Cf"))
+    t = re.sub(r"\s{2,}", " ", t).strip() or "track"
+    if opts.get("greeklish"):
+        t = greeklish(t)
+    return t
+
+
+def maybe_greeklish(text: str, opts: dict) -> str:
+    return greeklish(text) if opts.get("greeklish") else text
+
+
+# --------------------------------------------------------------------------
+# Audio processing (ffmpeg)
+# --------------------------------------------------------------------------
+# Anything quieter than this counts as silence. -50 dB is very quiet, so soft
+# intros / fade-outs of the actual music are kept.
+SILENCE_DB = "-50dB"
+KEEP_START, KEEP_END = 0.2, 0.5   # seconds of silence kept so songs don't start/stop abruptly
+# "Car mode": a gentle compressor that lifts quiet passages so they aren't
+# lost under road noise (threshold ≈ -21 dB, ratio 3:1, +4 dB make-up).
+CAR_FILTER = "acompressor=threshold=0.089:ratio=3:attack=15:release=250:knee=2.8:makeup=1.6"
+# Volume levelling targets: (integrated loudness LUFS, true-peak dBTP)
+VOLUME_TARGETS = {"even": (-14.0, -1.5), "soft": (-18.0, -2.0)}
+MAX_LIMIT_DB = 6.0            # at most this much peak limiting; beyond it we turn the song down instead
+SPLIT_MIN_SECONDS = 10 * 60   # only split videos at least this long into songs
+MIN_CHAPTER_SECONDS = 15
+
+
+def run_ffmpeg(args: list[str]) -> str:
+    flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+    r = subprocess.run([FFMPEG, "-hide_banner", "-nostdin", "-y", *args], capture_output=True,
+                       text=True, encoding="utf-8", errors="replace", creationflags=flags)
+    if r.returncode != 0:
+        tail = " ".join(r.stderr.strip().splitlines()[-2:])
+        raise RuntimeError(f"Converting failed: {tail[:200]}")
+    return r.stderr
+
+
+def _seconds(hms: str) -> float:
+    h, m, sec = hms.split(":")
+    return int(h) * 3600 + int(m) * 60 + float(sec)
+
+
+def analyse(inputs: list[str], pre: list[str], silence: bool, loudness: bool, duration: float) -> dict:
+    """One quick read-through of the song that finds the silent start/end and
+    measures its loudness (EBU R128) and true peak."""
+    chain = list(pre)
+    if silence:
+        chain.append(f"silencedetect=n={SILENCE_DB}:d=0.3")
+    if loudness:
+        chain.append("ebur128=peak=true:framelog=quiet")
+    err = run_ffmpeg([*inputs, "-map", "0:a:0", "-af", ",".join(chain), "-f", "null", "-"])
+    result: dict = {}
+
+    if silence:
+        events = re.findall(r"silence_(start|end): (-?[\d.]+)", err)
+        spans: list[list[float | None]] = []
+        for kind, value in events:
+            if kind == "start":
+                spans.append([float(value), None])
+            elif spans and spans[-1][1] is None:
+                spans[-1][1] = float(value)
+        times = [_seconds(t) for t in re.findall(r"time=(\d+:\d+:[\d.]+)", err)]
+        total = max([duration, *times, *(e for _, e in spans if e)], default=0)
+        lead, tail = 0.0, None
+        if spans and spans[0][0] <= 0.05 and spans[0][1]:
+            lead = max(0.0, spans[0][1] - KEEP_START)
+        if spans:
+            s0, e0 = spans[-1]
+            if (e0 is None or e0 >= total - 0.5) and s0 > lead + 1:
+                tail = s0 + KEEP_END
+        result["lead"], result["tail"] = lead, tail
+
+    if loudness:
+        i = re.findall(r"I:\s+(-?[\d.]+|-inf) LUFS", err)
+        pk = re.findall(r"Peak:\s+(-?[\d.]+|-inf) dBFS", err)
+        if i and pk and i[-1] != "-inf" and pk[-1] != "-inf" and float(i[-1]) > -70:
+            result["lufs"], result["peak"] = float(i[-1]), float(pk[-1])
+    return result
+
+
+def encode_mp3(src: Path, dst: Path, opts: dict, *, start: float = 0, length: float = 0,
+               cut: list[tuple[float, float]] | None = None, duration: float = 0) -> None:
+    """Turn downloaded audio into a car-friendly MP3, applying the chosen
+    clean-ups. `cut` = parts to remove (seconds, relative to `start`).
+    Two passes: a quick measuring pass, then a single encode."""
+    inputs = (["-ss", f"{start:.3f}"] if start else []) + (["-t", f"{length:.3f}"] if length else []) + ["-i", str(src)]
+    chain: list[str] = []
+    if cut:
+        cond = "+".join(f"between(t,{a:.3f},{b:.3f})" for a, b in cut)
+        chain += [f"aselect='not({cond})'", "asetpts=N/SR/TB"]
+        duration = max(1.0, duration - sum(b - a for a, b in cut))
+    car = [CAR_FILTER] if opts.get("car_mode") else []
+    target = VOLUME_TARGETS.get(opts.get("volume", "off"))
+    trim = opts.get("trim_silence", True)
+
+    info = analyse(inputs, chain, trim, bool(target), duration) if (trim or target) else {}
+    # Car mode changes loudness, so measure loudness after it.
+    if target and car:
+        info.update({k: v for k, v in analyse(inputs, chain + car, False, True, duration).items()})
+
+    if info.get("lead") or info.get("tail"):
+        trim_f = f"atrim=start={info['lead']:.3f}" + (f":end={info['tail']:.3f}" if info.get("tail") else "")
+        chain += [trim_f, "asetpts=N/SR/TB"]
+    chain += car
+    if target and "lufs" in info:
+        gain = target[0] - info["lufs"]
+        over = info["peak"] + gain - target[1]
+        if over > MAX_LIMIT_DB:          # very peaky song: don't squash it, just play it a bit quieter
+            gain -= over - MAX_LIMIT_DB
+        chain.append(f"volume={gain:.2f}dB")
+        if info["peak"] + gain > target[1]:
+            chain.append(f"alimiter=limit={10 ** (target[1] / 20):.4f}:attack=5:release=50:level=false")
+
+    quality = str(opts.get("quality", "192"))
+    if quality not in ("128", "192", "256", "320"):
+        quality = "192"
+    args = [*inputs, "-map", "0:a:0", "-map_metadata", "-1", "-map_chapters", "-1"]
+    if chain:
+        args += ["-af", ",".join(chain)]
+    args += ["-ar", "44100", "-c:a", "libmp3lame", "-b:a", f"{quality}k", "-id3v2_version", "3", str(dst)]
+    run_ffmpeg(args)
+
+
+def make_cover(thumb: Path | None, tmp: Path) -> bytes | None:
+    """Square 500x500 JPEG cover (YouTube pictures are wide with black bars)."""
+    if not thumb:
+        return None
+    out = tmp / "cover.jpg"
+    try:
+        run_ffmpeg(["-i", str(thumb), "-vf", "crop='min(iw,ih)':'min(iw,ih)',scale=500:500:flags=lanczos",
+                    "-frames:v", "1", "-q:v", "3", str(out)])
+        return out.read_bytes()
+    except (RuntimeError, OSError):
+        return None
+
+
+def tag_mp3(path: Path, title: str, artist: str, album: str, no: int, total: int, cover: bytes | None) -> None:
+    """Write tags as ID3v2.3 + UTF-16: the combination car radios display best,
+    including Greek and other non-English letters."""
+    try:
+        tags = ID3(path)
+    except ID3NoHeaderError:
+        tags = ID3()
+    tags.clear()
+    tags.add(TIT2(encoding=1, text=title))
+    if artist:
+        tags.add(TPE1(encoding=1, text=artist))
+        tags.add(TPE2(encoding=1, text=artist))
+    if album:
+        tags.add(TALB(encoding=1, text=album))
+    if no:
+        tags.add(TRCK(encoding=1, text=f"{no}/{total}" if total else str(no)))
+    if cover:
+        tags.add(APIC(encoding=0, mime="image/jpeg", type=3, desc="", data=cover))
+    tags.update_to_v23()
+    tags.save(path, v2_version=3, v1=0)  # v1=0: no old Latin-only ID3v1 tag (it can't hold Greek)
+
+
+def sponsor_segments(video_id: str, duration: float) -> list[tuple[float, float]]:
+    """Non-music parts (talking, skits, intros) of a music video, as marked by
+    the SponsorBlock community. Only a 4-character hash prefix of the video id
+    is sent, so the service doesn't learn which video this is."""
+    if not re.fullmatch(r"[\w-]{11}", video_id or ""):
+        return []
+    prefix = hashlib.sha256(video_id.encode()).hexdigest()[:4]
+    url = (f"https://sponsor.ajay.app/api/skipSegments/{prefix}"
+           "?service=YouTube&categories=%5B%22music_offtopic%22%5D")
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            data = json.load(r)
+    except (urllib.error.URLError, OSError, ValueError):
+        return []
+    segs = []
+    for v in data if isinstance(data, list) else []:
+        if v.get("videoID") != video_id:
+            continue
+        for s in v.get("segments", []):
+            if s.get("category") == "music_offtopic" and s.get("actionType", "skip") == "skip":
+                a, b = (float(x) for x in s["segment"][:2])
+                if duration:
+                    a, b = max(0.0, a), min(duration, b)
+                if b - a >= 0.5:
+                    segs.append((a, b))
+    segs.sort()
+    merged: list[tuple[float, float]] = []
+    for a, b in segs:
+        if merged and a <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(b, merged[-1][1]))
+        else:
+            merged.append((a, b))
+    # Safety: if "non-music" would remove most of the video, don't trust it.
+    if duration and sum(b - a for a, b in merged) > duration * 0.6:
+        return []
+    return merged
+
+
+def usable_chapters(info: dict) -> list[tuple[float, float, str]]:
+    """Chapters of a long compilation video ('1 hour of kids songs')."""
+    duration = info.get("duration") or 0
+    chapters = info.get("chapters") or []
+    if duration < SPLIT_MIN_SECONDS or len(chapters) < 3:
+        return []
+    out = []
+    for i, c in enumerate(chapters, 1):
+        start, end = float(c.get("start_time") or 0), float(c.get("end_time") or duration)
+        if end - start >= MIN_CHAPTER_SECONDS:
+            title = re.sub(r"^\s*\d{1,3}\s*[.)\-–:]\s*", "", c.get("title") or "") or f"Part {i}"
+            out.append((start, end, title))
+    return out if len(out) >= 2 else []
+
+
 # --------------------------------------------------------------------------
 # Jobs
 # --------------------------------------------------------------------------
@@ -172,12 +418,12 @@ class Job:
     progress: float = 0.0
     message: str = ""
     folder: str = ""          # sub-folder inside the output folder
-    filename: str = ""
     file: str = ""            # final path relative to output folder
     album: str = ""
     track_no: int = 0
     track_total: int = 0
     duration: float = 0.0     # seconds, if known
+    video_id: str = ""
     parent: str = ""
     created: float = field(default_factory=time.time)
 
@@ -188,11 +434,46 @@ LOCK = threading.RLock()
 QUEUE: "queue.Queue[str]" = queue.Queue()
 
 
+class Gate:
+    """Lets only N jobs work at the same time; N can change while running."""
+
+    def __init__(self) -> None:
+        self.cond = threading.Condition()
+        self.active = 0
+
+    def limit(self) -> int:
+        try:
+            return max(1, min(MAX_PARALLEL, int(SETTINGS.data.get("parallel", DEFAULT_PARALLEL))))
+        except (TypeError, ValueError):
+            return DEFAULT_PARALLEL
+
+    def __enter__(self):
+        with self.cond:
+            while self.active >= self.limit():
+                self.cond.wait(timeout=1)
+            self.active += 1
+
+    def __exit__(self, *exc):
+        with self.cond:
+            self.active -= 1
+            self.cond.notify_all()
+
+
+GATE = Gate()
+
+
 def new_job(**kw) -> Job:
     job = Job(id=uuid.uuid4().hex[:12], **kw)
     with LOCK:
         JOBS[job.id] = job
     return job
+
+
+def enqueue(job: Job) -> None:
+    with LOCK:
+        if job.id not in ORDER:
+            ORDER.append(job.id)
+    QUEUE.put(job.id)
 
 
 def update(job: Job, **kw) -> None:
@@ -230,30 +511,15 @@ def base_opts() -> dict:
     }
 
 
-def display_title(raw: str, opts: dict) -> str:
-    t = clean_title(raw) if opts.get("clean_titles", True) else unicodedata.normalize("NFC", raw or "track")
-    # Emoji and symbols show up as boxes on car radios.
-    t = "".join(c for c in t if unicodedata.category(c) not in ("So", "Sk", "Cs", "Co", "Cn", "Cf"))
-    t = re.sub(r"\s{2,}", " ", t).strip() or "track"
-    if opts.get("greeklish"):
-        t = greeklish(t)
-    return t
-
-
 def make_track(job: Job, url: str, raw_title: str, folder: str, album: str, no: int = 0, total: int = 0,
-               duration: float | None = 0) -> None:
-    title = display_title(raw_title, job.opts)
-    width = max(2, len(str(total)))
-    fname = safe_name(title)
-    if no:
-        fname = f"{no:0{width}d} - {fname}"
-    update(job, kind="track", url=url, title=title, folder=folder, album=album,
-           filename=fname + ".mp3", track_no=no, track_total=total, status="queued", message="",
-           duration=float(duration or 0))
+               duration: float | None = 0, video_id: str | None = "") -> None:
+    update(job, kind="track", url=url, title=display_title(raw_title, job.opts), folder=folder, album=album,
+           track_no=no, track_total=total, status="queued", message="", duration=float(duration or 0),
+           video_id=video_id or "")
 
 
 def resolve(job: Job) -> None:
-    """Look up what the user pasted: one video, a playlist, or a search."""
+    """Look up what the user pasted: a playlist, a search, or another site's link."""
     update(job, status="looking", message="Looking it up…")
     o = base_opts()
     o.update(extract_flat="in_playlist", noplaylist=not job.opts.get("whole_playlist"))
@@ -261,158 +527,197 @@ def resolve(job: Job) -> None:
         info = ydl.extract_info(job.url, download=False)
 
     user_folder = job.opts.get("folder", "")
-    if info.get("_type") in ("playlist", "multi_video"):
-        entries = [e for e in (info.get("entries") or []) if e]
-        videos = [e for e in entries
-                  if e.get("ie_key") not in ("YoutubeTab",)
-                  and (e.get("title") or "") not in ("[Private video]", "[Deleted video]")]
-        if job.url.startswith("ytsearch"):
-            if not videos:
-                raise RuntimeError("Nothing found for that search.")
-            e = videos[0]
-            make_track(job, e.get("url") or f"https://www.youtube.com/watch?v={e['id']}",
-                       e.get("title") or e.get("id"), user_folder, user_folder or "YouTube",
-                       duration=e.get("duration"))
-            download_track(job)
-            return
-        if not videos:
-            if any(e.get("ie_key") == "YoutubeTab" for e in entries):
-                raise RuntimeError("This looks like a channel. Open its 'Videos' tab or a playlist and paste that link.")
-            raise RuntimeError("This playlist is empty (or all its videos are private).")
-
-        pl_title = info.get("title") or "Playlist"
-        if job.opts.get("greeklish"):
-            pl_title = greeklish(pl_title)
-        folder = user_folder or safe_name(pl_title, 60)
-        total = len(videos)
-        update(job, kind="playlist", status="playlist", title=pl_title, folder=folder,
-               message=f"{total} songs", track_total=total)
-        children = []
-        for n, e in enumerate(videos, 1):
-            child = new_job(kind="track", source=job.source, opts=job.opts, parent=job.id,
-                            url=e.get("url") or f"https://www.youtube.com/watch?v={e['id']}")
-            make_track(child, child.url, e.get("title") or e.get("id"), folder, pl_title, n, total,
-                       duration=e.get("duration"))
-            children.append(child.id)
-        with LOCK:
-            idx = ORDER.index(job.id) + 1 if job.id in ORDER else len(ORDER)
-            ORDER[idx:idx] = children
-        for cid in children:
-            QUEUE.put(cid)
+    if info.get("_type") not in ("playlist", "multi_video"):
+        # A single video (from a site other than YouTube, usually).
+        make_track(job, info.get("webpage_url") or job.url, info.get("title") or info.get("id"),
+                   user_folder, user_folder, duration=info.get("duration"), video_id=info.get("id"))
+        download_track(job)
         return
 
-    # A single video
-    make_track(job, info.get("webpage_url") or job.url, info.get("title") or info.get("id"),
-               user_folder, user_folder or "YouTube", duration=info.get("duration"))
-    download_track(job, info)
+    entries = [e for e in (info.get("entries") or []) if e]
+
+    def unavailable(e: dict) -> bool:
+        # Private/deleted videos appear with no title and no length (or a placeholder title).
+        return (e.get("title") or "") in ("[Private video]", "[Deleted video]") or not (e.get("title") or e.get("duration"))
+
+    videos = [e for e in entries if e.get("ie_key") not in ("YoutubeTab",)]
+    hidden = sum(1 for e in videos if unavailable(e))
+    if job.url.startswith("ytsearch"):
+        if not videos:
+            raise RuntimeError("Nothing found for that search.")
+        e = next((v for v in videos if not unavailable(v)), videos[0])
+        make_track(job, e.get("url") or f"https://www.youtube.com/watch?v={e['id']}",
+                   e.get("title") or e.get("id"), user_folder, user_folder,
+                   duration=e.get("duration"), video_id=e.get("id"))
+        download_track(job)
+        return
+    if not videos:
+        if any(e.get("ie_key") == "YoutubeTab" for e in entries):
+            raise RuntimeError("This looks like a channel. Open its 'Videos' tab or a playlist and paste that link.")
+        raise RuntimeError("This playlist is empty (or all its videos are private).")
+
+    pl_title = maybe_greeklish(info.get("title") or "Playlist", job.opts)
+    folder = user_folder or safe_name(pl_title, 60)
+    total = len(videos)
+    skip = job.opts.get("skip_done", True)
+    # Numbers follow the playlist positions (unavailable videos leave a gap), so the car plays them in order.
+    new = [(n, e) for n, e in enumerate(videos, 1)
+           if not unavailable(e) and not (skip and in_history(folder, e.get("id")))]
+    already = total - hidden - len(new)
+
+    msg = f"{total - hidden} songs"
+    if already and new:
+        msg += f" · {len(new)} new, {already} already downloaded"
+    elif already:
+        msg = f"No new songs – all {already} already downloaded"
+    if hidden:
+        msg += f" · {hidden} unavailable (private or deleted)"
+    update(job, kind="playlist", status="playlist", title=pl_title, folder=folder, message=msg, track_total=total)
+
+    # Remember real playlists so they can be updated later (not YouTube "Mix" radios).
+    pl_id = info.get("id") or ""
+    if pl_id and not pl_id.startswith("RD"):
+        with PLAYLISTS.lock:
+            PLAYLISTS.data[pl_id] = {"url": info.get("webpage_url") or job.url, "title": pl_title,
+                                     "folder": folder, "count": total - hidden, "new": len(new),
+                                     "updated": time.strftime("%Y-%m-%d %H:%M")}
+            PLAYLISTS.save()
+
+    children = []
+    for n, e in new:
+        child = new_job(kind="track", source=job.source, opts=job.opts, parent=job.id,
+                        url=e.get("url") or f"https://www.youtube.com/watch?v={e['id']}")
+        # Songs are numbered by their place in the playlist, so the car plays them in order.
+        make_track(child, child.url, e.get("title") or e.get("id"), folder, pl_title, n, total,
+                   duration=e.get("duration"), video_id=e.get("id"))
+        children.append(child.id)
+    with LOCK:
+        idx = ORDER.index(job.id) + 1 if job.id in ORDER else len(ORDER)
+        ORDER[idx:idx] = children
+    for cid in children:
+        QUEUE.put(cid)
 
 
-def tag_mp3(path: Path, title: str, artist: str, album: str, no: int, total: int) -> None:
-    """Write tags as ID3v2.3 + UTF-16: the combination car radios display best,
-    including Greek and other non-English letters."""
-    try:
-        tags = ID3(path)
-    except ID3NoHeaderError:
-        tags = ID3()
-    # Drop leftover text tags from YouTube so the radio shows ours.
-    for key in list(tags.keys()):
-        if key.startswith(("T", "COMM", "TXXX")):
-            del tags[key]
-    tags.add(TIT2(encoding=1, text=title))
-    if artist:
-        tags.add(TPE1(encoding=1, text=artist))
-        tags.add(TPE2(encoding=1, text=artist))
-    if album:
-        tags.add(TALB(encoding=1, text=album))
-    if no:
-        tags.add(TRCK(encoding=1, text=f"{no}/{total}"))
-    tags.update_to_v23()
-    tags.save(path, v2_version=3, v1=0)  # v1=0: no old Latin-only ID3v1 tag (it can't hold Greek)
+def song_meta(raw: dict, job: Job) -> tuple[str, str, str, str]:
+    """(file title, tag title, artist, album). Uses YouTube Music's real
+    song/artist/album info when it exists, otherwise the video title."""
+    o = job.opts
+    artists = raw.get("artists") or ([raw["artist"]] if raw.get("artist") else [])
+    artist = strip_topic(artists[0] if artists else (raw.get("creator") or raw.get("uploader") or raw.get("channel")))
+    track = raw.get("track")
+    if track and artists:
+        tag_title = display_title(track, o)
+        file_title = display_title(f"{', '.join(strip_topic(a) for a in artists[:2])} - {track}", o)
+    else:
+        tag_title = file_title = display_title(raw.get("title") or job.title, o)
+    album = job.album or raw.get("album") or job.folder or "YouTube"
+    return file_title, tag_title, maybe_greeklish(artist, o), maybe_greeklish(album, o)
 
 
-# Anything quieter than this counts as silence. -50 dB is very quiet, so soft
-# intros / fade-outs of the actual music are kept.
-SILENCE_DB = "-50dB"
-TRIM_END_MAX_SECONDS = 20 * 60
-
-
-def silence_filters(duration: float) -> list[str]:
-    """ffmpeg filters that cut silence at the start and end of a song.
-    Keeps a tiny bit (0.2 s / 0.5 s) so songs don't start or stop abruptly."""
-    start = f"silenceremove=start_periods=1:start_duration=0.1:start_threshold={SILENCE_DB}:start_silence=0.2"
-    filters = [start]
-    # Trimming the end means reversing the whole song in memory, so skip it
-    # for very long videos (or when the length is unknown).
-    if 0 < duration <= TRIM_END_MAX_SECONDS:
-        end = f"silenceremove=start_periods=1:start_duration=0.1:start_threshold={SILENCE_DB}:start_silence=0.5"
-        filters += ["areverse", end, "areverse"]
-    return filters
-
-
-def download_track(job: Job, known_info: dict | None = None) -> None:
-    final = out_dir() / job.folder / job.filename
-    if final.exists():
-        update(job, status="skipped", progress=100, message="Already downloaded",
-               file=str(final.relative_to(out_dir())))
+def download_track(job: Job) -> None:
+    o = job.opts
+    folder = job.folder
+    skip = o.get("skip_done", True)
+    if skip and in_history(folder, job.video_id):
+        update(job, status="skipped", progress=100, message="Already downloaded before")
         return
 
     tmp = WORK_DIR / job.id
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(parents=True, exist_ok=True)
-    update(job, status="downloading", progress=1, message="")
+    update(job, status="looking", progress=1, message="")
 
     def on_progress(d: dict) -> None:
         if d.get("status") == "downloading":
             total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
             if total:
-                update(job, progress=max(job.progress, min(85.0, d.get("downloaded_bytes", 0) / total * 85)))
-        elif d.get("status") == "finished":
-            update(job, progress=86)
+                update(job, status="downloading",
+                       progress=max(job.progress, min(60.0, 2 + d.get("downloaded_bytes", 0) / total * 58)))
 
-    def on_pp(d: dict) -> None:
-        if d.get("status") == "started" and d.get("postprocessor") == "ExtractAudio":
-            update(job, status="converting", progress=90)
-
-    o = base_opts()
-    quality = str(job.opts.get("quality", "192"))
-    if quality not in ("128", "192", "256", "320"):
-        quality = "192"
-    pps = []
-    if job.opts.get("cover", True):
-        pps.append({"key": "FFmpegThumbnailsConvertor", "format": "jpg", "when": "before_dl"})
-    pps.append({"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": quality})
-    if job.opts.get("cover", True):
-        pps.append({"key": "EmbedThumbnail"})
-    filters = []
-    if job.opts.get("trim_silence"):
-        filters += silence_filters(job.duration)
-    if job.opts.get("normalize"):
-        filters.append("loudnorm=I=-14:TP=-1.5:LRA=11")
-    ea_args = (["-af", ",".join(filters)] if filters else []) + ["-ar", "44100"]
-    o.update({
+    ydl_opts = base_opts()
+    ydl_opts.update({
         "format": "bestaudio/best",
         "outtmpl": str(tmp / "%(id)s.%(ext)s"),
         "noplaylist": True,
-        "writethumbnail": bool(job.opts.get("cover", True)),
-        "postprocessors": pps,
-        "postprocessor_args": {"extractaudio": ea_args},
+        "writethumbnail": bool(o.get("cover", True)),
         "progress_hooks": [on_progress],
-        "postprocessor_hooks": [on_pp],
     })
     try:
-        with yt_dlp.YoutubeDL(o) as ydl:
-            info = ydl.extract_info(job.url, download=True)
-        mp3 = next(tmp.glob("*.mp3"), None)
-        if not mp3:
-            raise RuntimeError("Conversion to MP3 failed.")
-        artists = info.get("artists") or []
-        artist = strip_topic(artists[0] if artists else (info.get("creator") or info.get("uploader") or info.get("channel")))
-        if job.opts.get("greeklish"):
-            artist = greeklish(artist)
-        tag_mp3(mp3, job.title, artist, job.album, job.track_no, job.track_total)
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            # Look the video up once, then download from that same answer.
+            raw = ydl.extract_info(job.url, download=False, process=False)
+            # Links like 'watch?v=…&list=…' first answer "it's this video" – follow that.
+            for _ in range(3):
+                if raw.get("_type") != "url" or not raw.get("url"):
+                    break
+                raw = ydl.extract_info(raw["url"], ie_key=raw.get("ie_key"), download=False, process=False)
+            if raw.get("_type") in ("playlist", "multi_video"):
+                raise RuntimeError("This link is a playlist – paste it again with “Whole playlist” ticked.")
+            vid = raw.get("id") or job.video_id
+            if skip and in_history(folder, vid):
+                update(job, status="skipped", progress=100, message="Already downloaded before", video_id=vid)
+                return
+            file_title, tag_title, artist, album = song_meta(raw, job)
+            duration = float(raw.get("duration") or job.duration or 0)
+            update(job, title=file_title, video_id=vid or "", duration=duration, status="downloading", progress=2)
+
+            fname = safe_name(file_title)
+            if job.track_no:
+                fname = f"{job.track_no:0{max(2, len(str(job.track_total)))}d} - {fname}"
+            final = out_dir() / folder / (fname + ".mp3")
+            chapters = usable_chapters(raw) if o.get("split_chapters", True) else []
+            if final.exists() and not chapters:
+                update(job, status="skipped", progress=100, message="Already downloaded",
+                       file=str(final.relative_to(out_dir())))
+                add_history(folder, vid, file_title, [final.relative_to(out_dir()).as_posix()], job.track_no)
+                return
+
+            info = ydl.process_ie_result(raw, download=True)
+
+        downloads = info.get("requested_downloads") or []
+        audio = Path(downloads[0]["filepath"]) if downloads and downloads[0].get("filepath") else None
+        if not audio or not audio.exists():
+            raise RuntimeError("Download failed.")
+        thumb = next((p for p in tmp.iterdir() if p.suffix.lower() in (".webp", ".jpg", ".jpeg", ".png")), None)
+
+        update(job, status="converting", progress=62)
+        cover = make_cover(thumb, tmp) if o.get("cover", True) else None
+        is_youtube = (info.get("extractor_key") or "").lower().startswith("youtube")
+        talk = sponsor_segments(vid, duration) if (o.get("cut_talking", True) and is_youtube) else []
+
+        if chapters:
+            # A long compilation: one MP3 per chapter, in its own folder.
+            sub = safe_name(display_title(info.get("title") or file_title, o), 60)
+            rel_folder = f"{folder}/{sub}" if folder else sub
+            (out_dir() / rel_folder).mkdir(parents=True, exist_ok=True)
+            width = max(2, len(str(len(chapters))))
+            files = []
+            for i, (start, end, ch_title) in enumerate(chapters, 1):
+                update(job, message=f"Making song {i} of {len(chapters)}", progress=62 + 36 * (i - 1) / len(chapters))
+                title = display_title(ch_title, o)
+                dest = out_dir() / rel_folder / f"{i:0{width}d} - {safe_name(title)}.mp3"
+                part = tmp / f"part{i}.mp3"
+                cut = [(max(a, start) - start, min(b, end) - start) for a, b in talk if b > start and a < end]
+                encode_mp3(audio, part, o, start=start, length=end - start, cut=cut, duration=end - start)
+                tag_mp3(part, title, artist, display_title(info.get("title") or file_title, o), i, len(chapters), cover)
+                shutil.move(str(part), dest)
+                files.append(dest.relative_to(out_dir()).as_posix())
+            add_history(folder, vid, file_title, files, job.track_no)
+            update(job, status="done", progress=100, file=rel_folder,
+                   message=f"Split into {len(chapters)} songs → folder “{rel_folder}”")
+            return
+
+        if talk:
+            update(job, message=f"Cutting {sum(b - a for a, b in talk):.0f}s of talking")
+        part = tmp / "out.mp3"
+        encode_mp3(audio, part, o, cut=talk, duration=duration)
+        tag_mp3(part, tag_title, artist, album, job.track_no, job.track_total, cover)
         final.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(mp3), final)
-        update(job, status="done", progress=100, file=str(final.relative_to(out_dir())), message="")
+        shutil.move(str(part), final)
+        rel = final.relative_to(out_dir()).as_posix()
+        add_history(folder, vid, file_title, [rel], job.track_no)
+        note = f"Cut {sum(b - a for a, b in talk):.0f}s of talking · " if talk else ""
+        update(job, status="done", progress=100, file=rel, message=note + rel)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -423,16 +728,19 @@ def worker() -> None:
         job = JOBS.get(jid)
         if not job or job.status == "cancelled":
             continue
-        try:
-            if job.kind == "resolve":
-                resolve(job)
-            elif job.kind == "track":
-                download_track(job)
-        except yt_dlp.utils.DownloadError as e:
-            update(job, status="error", message=friendly_error(e))
-        except Exception as e:  # noqa: BLE001
-            traceback.print_exc()
-            update(job, status="error", message=friendly_error(e))
+        with GATE:
+            if job.status == "cancelled":
+                continue
+            try:
+                if job.kind == "resolve":
+                    resolve(job)
+                elif job.kind == "track":
+                    download_track(job)
+            except yt_dlp.utils.DownloadError as e:
+                update(job, status="error", message=friendly_error(e))
+            except Exception as e:  # noqa: BLE001
+                traceback.print_exc()
+                update(job, status="error", message=friendly_error(e))
 
 
 # --------------------------------------------------------------------------
@@ -495,6 +803,10 @@ def copy_to_usb(root: str) -> None:
 # --------------------------------------------------------------------------
 app = Flask(__name__, static_folder=None)
 
+YOUTUBE_URL = re.compile(r"^(https?://)?([\w-]+\.)*(youtube\.com|youtu\.be|youtube-nocookie\.com)/", re.I)
+VIDEO_ID = re.compile(r"(?:youtube(?:-nocookie)?\.com/(?:watch\?(?:[^#]*?&)?v=|shorts/|live/|embed/|v/)"
+                      r"|youtu\.be/)([\w-]{11})", re.I)
+
 
 @app.before_request
 def guard():
@@ -512,43 +824,124 @@ def index():
     return send_from_directory(STATIC_DIR, "index.html")
 
 
+def playlists_list() -> list[dict]:
+    with PLAYLISTS.lock:
+        return sorted(({"id": k, **v} for k, v in PLAYLISTS.data.items()), key=lambda p: p["title"].lower())
+
+
 @app.get("/api/state")
 def state():
     with LOCK:
         jobs = [asdict(JOBS[j]) for j in ORDER if j in JOBS]
     for j in jobs:
         j.pop("opts", None)
-    return jsonify(jobs=jobs, copy=COPY, output_dir=str(out_dir()))
+    return jsonify(jobs=jobs, copy=COPY, output_dir=str(out_dir()), parallel=GATE.limit(),
+                   playlists=playlists_list(), history=len(HISTORY.data))
+
+
+def read_opts(data: dict) -> dict:
+    folder = str(data.get("folder", "")).strip()
+    volume = data.get("volume")
+    if volume not in ("off", "even", "soft"):
+        volume = "even" if data.get("normalize") else "off"
+    return {
+        "quality": str(data.get("quality", "192")),
+        "cover": bool(data.get("cover", True)),
+        "volume": volume,
+        "car_mode": bool(data.get("car_mode", False)),
+        "cut_talking": bool(data.get("cut_talking", True)),
+        "split_chapters": bool(data.get("split_chapters", True)),
+        "skip_done": bool(data.get("skip_done", True)),
+        "clean_titles": bool(data.get("clean_titles", True)),
+        "whole_playlist": bool(data.get("whole_playlist", False)),
+        "greeklish": bool(data.get("greeklish", False)),
+        "trim_silence": bool(data.get("trim_silence", True)),
+        "folder": safe_name(folder, 60) if folder else "",
+    }
+
+
+def add_line(line: str, opts: dict) -> None:
+    if YOUTUBE_URL.match(line):
+        url = line if line.lower().startswith("http") else "https://" + line
+        m = VIDEO_ID.search(url)
+        if m and not (opts["whole_playlist"] and re.search(r"[?&]list=", url)):
+            # A single YouTube video: go straight to downloading (one lookup only).
+            enqueue(new_job(kind="track", source=line, url=url, opts=opts, title=line, video_id=m.group(1),
+                            folder=opts["folder"], album=opts["folder"]))
+            return
+    elif re.match(r"^https?://", line, re.I):
+        url = line
+    else:
+        url = "ytsearch1:" + line  # plain words -> search YouTube, take the top result
+    enqueue(new_job(kind="resolve", source=line, url=url, opts=opts, title=line))
 
 
 @app.post("/api/add")
 def add():
     data = request.get_json(force=True) or {}
     lines = [l.strip() for l in str(data.get("text", "")).splitlines() if l.strip()]
-    opts = {
-        "quality": str(data.get("quality", "192")),
-        "cover": bool(data.get("cover", True)),
-        "normalize": bool(data.get("normalize", False)),
-        "clean_titles": bool(data.get("clean_titles", True)),
-        "whole_playlist": bool(data.get("whole_playlist", False)),
-        "greeklish": bool(data.get("greeklish", False)),
-        "trim_silence": bool(data.get("trim_silence", True)),
-        "folder": safe_name(str(data.get("folder", "")).strip(), 60) if str(data.get("folder", "")).strip() else "",
-    }
-    added = 0
+    opts = read_opts(data)
     for line in lines[:500]:
-        if re.match(r"^(https?://)?([\w-]+\.)*(youtube\.com|youtu\.be|youtube-nocookie\.com)/", line, re.I):
-            url = line if line.lower().startswith("http") else "https://" + line
-        elif re.match(r"^https?://", line, re.I):
-            url = line
-        else:
-            url = "ytsearch1:" + line  # plain words -> search YouTube, take the top result
-        job = new_job(kind="resolve", source=line, url=url, opts=opts, title=line)
-        with LOCK:
-            ORDER.append(job.id)
-        QUEUE.put(job.id)
-        added += 1
-    return jsonify(added=added)
+        add_line(line, opts)
+    return jsonify(added=min(len(lines), 500))
+
+
+@app.get("/api/search")
+def search():
+    q = request.args.get("q", "").strip()[:200]
+    if not q:
+        return jsonify(results=[])
+    o = base_opts()
+    o["extract_flat"] = "in_playlist"
+    try:
+        with yt_dlp.YoutubeDL(o) as ydl:
+            info = ydl.extract_info(f"ytsearch8:{q}", download=False)
+    except Exception as e:  # noqa: BLE001
+        return jsonify(error=friendly_error(e)), 502
+    results = []
+    for e in info.get("entries") or []:
+        if not e or not re.fullmatch(r"[\w-]{11}", e.get("id") or ""):
+            continue
+        results.append({
+            "id": e["id"], "title": e.get("title") or e["id"],
+            "channel": strip_topic(e.get("channel") or e.get("uploader") or ""),
+            "duration": e.get("duration"), "views": e.get("view_count"),
+            "url": f"https://www.youtube.com/watch?v={e['id']}",
+            "thumb": f"https://i.ytimg.com/vi/{e['id']}/mqdefault.jpg",
+        })
+    return jsonify(results=results)
+
+
+@app.post("/api/playlists/update")
+def playlists_update():
+    data = request.get_json(force=True) or {}
+    wanted = data.get("id")
+    opts = read_opts(data)
+    n = 0
+    for p in playlists_list():
+        if wanted and p["id"] != wanted:
+            continue
+        o = dict(opts, folder=p["folder"], whole_playlist=True, skip_done=True)
+        enqueue(new_job(kind="resolve", source=p["url"], url=p["url"], opts=o, title=f"Checking “{p['title']}”…"))
+        n += 1
+    return jsonify(queued=n)
+
+
+@app.post("/api/playlists/remove")
+def playlists_remove():
+    pid = (request.get_json(force=True) or {}).get("id")
+    with PLAYLISTS.lock:
+        PLAYLISTS.data.pop(pid, None)
+        PLAYLISTS.save()
+    return jsonify(ok=True)
+
+
+@app.post("/api/history/clear")
+def history_clear():
+    with HISTORY.lock:
+        HISTORY.data.clear()
+        HISTORY.save()
+    return jsonify(ok=True)
 
 
 @app.post("/api/retry")
@@ -556,8 +949,7 @@ def retry():
     jid = (request.get_json(force=True) or {}).get("id")
     job = JOBS.get(jid)
     if job and job.status in ("error", "cancelled"):
-        update(job, status="queued", message="", progress=0,
-               kind="track" if job.filename else "resolve")
+        update(job, status="queued", message="", progress=0)
         QUEUE.put(job.id)
     return jsonify(ok=True)
 
@@ -596,21 +988,30 @@ def cancel():
 
 @app.get("/api/settings")
 def get_settings():
-    return jsonify(output_dir=str(out_dir()))
+    return jsonify(output_dir=str(out_dir()), parallel=GATE.limit())
 
 
 @app.post("/api/settings")
 def set_settings():
-    path = str((request.get_json(force=True) or {}).get("output_dir", "")).strip()
-    if not path:
-        return jsonify(error="Please enter a folder."), 400
-    try:
-        Path(path).mkdir(parents=True, exist_ok=True)
-    except OSError as e:
-        return jsonify(error=f"Can't use that folder: {e}"), 400
-    SETTINGS["output_dir"] = str(Path(path).resolve())
-    save_settings()
-    return jsonify(output_dir=SETTINGS["output_dir"])
+    data = request.get_json(force=True) or {}
+    if "parallel" in data:
+        try:
+            SETTINGS.data["parallel"] = max(1, min(MAX_PARALLEL, int(data["parallel"])))
+        except (TypeError, ValueError):
+            return jsonify(error="Invalid number."), 400
+        with GATE.cond:
+            GATE.cond.notify_all()
+    if "output_dir" in data:
+        path = str(data.get("output_dir", "")).strip()
+        if not path:
+            return jsonify(error="Please enter a folder."), 400
+        try:
+            Path(path).mkdir(parents=True, exist_ok=True)
+        except OSError as e:
+            return jsonify(error=f"Can't use that folder: {e}"), 400
+        SETTINGS.data["output_dir"] = str(Path(path).resolve())
+    SETTINGS.save()
+    return jsonify(output_dir=str(out_dir()), parallel=GATE.limit())
 
 
 @app.post("/api/pick-folder")
@@ -626,8 +1027,8 @@ def pick_folder():
     except Exception as e:  # noqa: BLE001
         return jsonify(error=f"Folder picker unavailable: {e}"), 500
     if chosen:
-        SETTINGS["output_dir"] = str(Path(chosen).resolve())
-        save_settings()
+        SETTINGS.data["output_dir"] = str(Path(chosen).resolve())
+        SETTINGS.save()
     return jsonify(output_dir=str(out_dir()))
 
 
@@ -649,7 +1050,7 @@ def library():
     folders: dict[str, list] = {}
     for f in sorted(base.rglob("*.mp3"), key=lambda p: [x.lower() for x in p.relative_to(base).parts]):
         rel = f.relative_to(base)
-        folder = str(rel.parent) if str(rel.parent) != "." else ""
+        folder = rel.parent.as_posix() if str(rel.parent) != "." else ""
         folders.setdefault(folder, []).append({"name": f.stem, "path": rel.as_posix(), "size": f.stat().st_size})
     return jsonify(folders=[{"folder": k, "songs": v} for k, v in folders.items()])
 
@@ -690,7 +1091,7 @@ def main() -> None:
         return
     shutil.rmtree(WORK_DIR, ignore_errors=True)
     out_dir()
-    for _ in range(WORKERS):
+    for _ in range(MAX_PARALLEL):
         threading.Thread(target=worker, daemon=True).start()
     if "--no-browser" not in sys.argv:
         threading.Timer(1.2, lambda: webbrowser.open(url)).start()

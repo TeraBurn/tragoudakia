@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="el">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -18,24 +18,30 @@
          background: var(--bg); color: var(--text); }
   header { background: linear-gradient(120deg, #ff4d5e, #ff8a3d); color: #fff; padding: 22px 20px 26px; }
   header .wrap { display: flex; align-items: center; gap: 14px; }
-  header h1 { margin: 0; font-size: 1.6rem; }
+  header h1 { margin: 0; font-size: 1.7rem; }
   header p { margin: 4px 0 0; opacity: .92; }
   .logo { font-size: 2.4rem; }
-  .wrap { max-width: 980px; margin: 0 auto; }
+  .wrap { max-width: 1000px; margin: 0 auto; }
   main { padding: 18px 20px 60px; display: grid; gap: 18px; }
   .card { background: var(--card); border-radius: var(--radius); padding: 18px; border: 1px solid var(--line);
           box-shadow: 0 2px 10px rgba(20,30,60,.05); }
-  .card h2 { margin: 0 0 12px; font-size: 1.1rem; display: flex; align-items: center; gap: 8px; }
+  .card h2 { margin: 0 0 12px; font-size: 1.1rem; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .card h2 .spacer { flex: 1; }
-  textarea { width: 100%; min-height: 120px; resize: vertical; padding: 12px; font: inherit; font-size: 1rem;
+  .card h3 { margin: 0 0 6px; font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  textarea { width: 100%; min-height: 100px; resize: vertical; padding: 12px; font: inherit; font-size: 1rem;
              border: 2px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); }
-  textarea:focus, input[type=text]:focus { outline: none; border-color: var(--blue); }
-  input[type=text], select { font: inherit; padding: 8px 10px; border: 2px solid var(--line); border-radius: 8px;
-             background: var(--bg); color: var(--text); }
+  textarea:focus, input[type=text]:focus, input[type=search]:focus { outline: none; border-color: var(--blue); }
+  input[type=text], input[type=search], select { font: inherit; padding: 8px 10px; border: 2px solid var(--line);
+             border-radius: 8px; background: var(--bg); color: var(--text); }
   .hint { color: var(--muted); font-size: .88rem; margin: 6px 0 0; }
-  .opts { display: flex; flex-wrap: wrap; gap: 10px 22px; margin: 14px 0; align-items: center; }
-  .opts label { display: flex; gap: 6px; align-items: center; cursor: pointer; font-size: .95rem; }
-  .opts input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); }
+  .or { text-align: center; color: var(--muted); font-size: .85rem; margin: 14px 0 8px; }
+  .opts-wrap { margin: 14px 0; border: 1px solid var(--line); border-radius: 10px; }
+  .opts-wrap > summary { padding: 10px 12px; cursor: pointer; font-weight: 600; }
+  .opts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 14px 22px; padding: 4px 14px 14px; }
+  .opts-grid label { display: flex; gap: 7px; align-items: center; cursor: pointer; font-size: .95rem; margin: 5px 0; }
+  .opts-grid input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
+  .opts-grid select { padding: 5px 8px; }
+  .new { font-size: .7rem; background: var(--green); color: #fff; border-radius: 6px; padding: 1px 6px; font-weight: 700; }
   .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   button { font: inherit; border: none; border-radius: 10px; padding: 9px 16px; cursor: pointer;
            background: var(--line); color: var(--text); font-weight: 600; }
@@ -44,9 +50,25 @@
   button.primary { background: var(--accent); color: #fff; font-size: 1.05rem; padding: 12px 26px; }
   button.primary:hover { background: var(--accent-dark); }
   button.blue { background: var(--blue); color: #fff; }
+  button.green { background: var(--green); color: #fff; }
   button.small { padding: 5px 10px; font-size: .85rem; }
   .path { font-family: Consolas, monospace; font-size: .9rem; background: var(--bg); padding: 6px 10px;
           border-radius: 8px; border: 1px solid var(--line); word-break: break-all; flex: 1; min-width: 200px; }
+  /* search */
+  .search { display: flex; gap: 8px; }
+  .search input { flex: 1; font-size: 1.05rem; padding: 10px 12px; }
+  .results { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
+  .res { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--bg); display: flex; flex-direction: column; }
+  .res .img { position: relative; aspect-ratio: 16/9; background: #000; }
+  .res img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .res .dur { position: absolute; right: 6px; bottom: 6px; background: rgba(0,0,0,.8); color: #fff; font-size: .75rem;
+              padding: 1px 5px; border-radius: 4px; }
+  .res .body { padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
+  .res .ttl { font-weight: 600; font-size: .92rem; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2;
+              -webkit-box-orient: vertical; overflow: hidden; }
+  .res .sub { color: var(--muted); font-size: .8rem; flex: 1; }
+  .res button { margin-top: 4px; }
+  /* jobs */
   .jobs { display: grid; gap: 8px; }
   .job { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 10px 12px; border-radius: 10px;
          background: var(--bg); border: 1px solid var(--line); }
@@ -64,6 +86,14 @@
   .badge.downloading, .badge.converting, .badge.looking { background: #dfe9ff; color: #2456c4; }
   .badge.skipped { background: #fff1d6; color: #9a6400; }
   .empty { color: var(--muted); text-align: center; padding: 18px; }
+  /* playlists */
+  .pls { display: grid; gap: 8px; }
+  .pl-item { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--line);
+             border-radius: 10px; background: var(--bg); flex-wrap: wrap; }
+  .pl-item .info { flex: 1; min-width: 200px; }
+  .pl-item .name { font-weight: 600; }
+  .pl-item .sub { color: var(--muted); font-size: .82rem; }
+  /* library */
   .lib-folder { border: 1px solid var(--line); border-radius: 10px; margin-bottom: 10px; overflow: hidden; }
   .lib-folder summary { padding: 10px 12px; cursor: pointer; font-weight: 600; background: var(--bg);
                         display: flex; gap: 8px; align-items: center; }
@@ -71,7 +101,7 @@
   .song { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-top: 1px solid var(--line); }
   .song .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .song .sz { color: var(--muted); font-size: .8rem; }
-  .play { width: 30px; height: 30px; border-radius: 50%; padding: 0; background: var(--blue); color: #fff; }
+  .play { width: 30px; height: 30px; border-radius: 50%; padding: 0; background: var(--blue); color: #fff; flex: none; }
   .usb-status { margin-top: 10px; font-size: .92rem; }
   .ok { color: var(--green); font-weight: 600; }
   .bad { color: var(--accent-dark); font-weight: 600; }
@@ -86,7 +116,7 @@
     <div class="logo">🚗🎵</div>
     <div>
       <h1>Τραγουδάκια</h1>
-      <p>YouTube songs → MP3s for the car. Paste links, get MP3s, copy them to a USB stick. Ελληνικοί τίτλοι υποστηρίζονται.</p>
+      <p>YouTube songs → MP3s for the car. Search or paste links, get MP3s, copy them to a USB stick.</p>
     </div>
   </div>
 </header>
@@ -94,35 +124,62 @@
 <main class="wrap">
   <!-- Add -->
   <section class="card">
-    <h2>1. Add songs</h2>
-    <textarea id="input" placeholder="Paste YouTube links here – one per line.
-Videos and whole playlists work. You can also just type a song name, e.g.:
-https://www.youtube.com/watch?v=...
-https://www.youtube.com/playlist?list=...
-Τα Κάλαντα Χριστουγέννων"></textarea>
-    <p class="hint">Tip: playlists get their own folder with numbered songs (01, 02, …) so the car plays them in order.</p>
+    <h2>1. Find songs</h2>
+    <form class="search" id="searchForm">
+      <input type="search" id="q" placeholder="🔎 Search YouTube – e.g. Τα Κάλαντα, Baby Shark…" autocomplete="off">
+      <button class="blue" id="searchBtn">Search</button>
+    </form>
+    <div class="results" id="results"></div>
 
-    <div class="opts">
-      <label>Quality
-        <select id="quality">
-          <option value="128">128 kbps (smaller)</option>
-          <option value="192" selected>192 kbps (recommended)</option>
-          <option value="320">320 kbps (best)</option>
-        </select>
-      </label>
-      <label title="Removes things like (Official Video), #hashtags and '| Kids Songs' from titles">
-        <input type="checkbox" id="clean_titles" checked> Tidy up song titles</label>
-      <label title="Shows the YouTube picture on radios that support album art">
-        <input type="checkbox" id="cover" checked> Cover picture</label>
-      <label title="Removes the silent seconds at the beginning and the end of each song">
-        <input type="checkbox" id="trim_silence" checked> Cut silence at start &amp; end</label>
-      <label title="Makes quiet and loud songs play at a similar volume (slower to convert)">
-        <input type="checkbox" id="normalize"> Even out volume</label>
-      <label title="If you paste a video that is part of a playlist, download the whole playlist">
-        <input type="checkbox" id="whole_playlist"> Whole playlist when a video is in one</label>
-      <label title="Turn on only if your car radio shows ???? or boxes instead of Greek letters. Writes e.g. 'Kalanta' instead of 'Κάλαντα'.">
-        <input type="checkbox" id="greeklish"> Greeklish names (old radios)</label>
-    </div>
+    <div class="or">— or paste links (videos or playlists), one per line —</div>
+    <textarea id="input" placeholder="https://www.youtube.com/watch?v=...
+https://www.youtube.com/playlist?list=...
+(You can also type song names here – the first result is used.)"></textarea>
+
+    <details class="opts-wrap" id="optsBox" open>
+      <summary>⚙ Options</summary>
+      <div class="opts-grid">
+        <div>
+          <h3>Sound</h3>
+          <label>Quality
+            <select id="quality">
+              <option value="128">128 kbps (smaller files)</option>
+              <option value="192" selected>192 kbps (recommended)</option>
+              <option value="320">320 kbps (biggest files)</option>
+            </select></label>
+          <label title="Two-pass levelling: every song plays at the same volume, with no distortion">Volume
+            <select id="volume">
+              <option value="off">Keep as it is</option>
+              <option value="even" selected>Even out (all songs same volume)</option>
+              <option value="soft">Even out, softer (protects little ears)</option>
+            </select></label>
+          <label title="Removes the silent seconds at the beginning and the end of each song">
+            <input type="checkbox" id="trim_silence" checked> Cut silence at start &amp; end</label>
+          <label title="Removes talking, skits and intros inside music videos, as marked by the SponsorBlock community">
+            <input type="checkbox" id="cut_talking" checked> Cut talking &amp; intros <span class="new">NEW</span></label>
+          <label title="Lifts the quiet parts of songs so they can be heard over road and engine noise">
+            <input type="checkbox" id="car_mode"> Car mode (louder quiet parts) <span class="new">NEW</span></label>
+        </div>
+        <div>
+          <h3>Names &amp; pictures</h3>
+          <label title="Removes things like (Official Video), #hashtags and '| Kids Songs' from titles">
+            <input type="checkbox" id="clean_titles" checked> Tidy up song titles</label>
+          <label title="A square picture that the radio shows while the song plays">
+            <input type="checkbox" id="cover" checked> Cover picture</label>
+          <label title="Turn on only if your car radio shows ???? or boxes instead of Greek letters. Writes e.g. 'Kalanta' instead of 'Κάλαντα'.">
+            <input type="checkbox" id="greeklish"> Greeklish names (old radios)</label>
+        </div>
+        <div>
+          <h3>Playlists &amp; long videos</h3>
+          <label title="Videos of 10+ minutes with chapters (e.g. '1 hour of kids songs') become separate songs in their own folder">
+            <input type="checkbox" id="split_chapters" checked> Split long compilations into songs <span class="new">NEW</span></label>
+          <label title="Songs you downloaded before are skipped – even if you moved them to the USB stick">
+            <input type="checkbox" id="skip_done" checked> Skip songs downloaded before <span class="new">NEW</span></label>
+          <label title="If you paste a video that is part of a playlist, download the whole playlist">
+            <input type="checkbox" id="whole_playlist"> Whole playlist when a video is in one</label>
+        </div>
+      </div>
+    </details>
     <div class="row">
       <label class="row" style="gap:6px">Save into folder (optional):
         <input type="text" id="folder" placeholder="e.g. Kids songs" style="width:190px"></label>
@@ -134,14 +191,24 @@ https://www.youtube.com/playlist?list=...
   <!-- Queue -->
   <section class="card">
     <h2>2. Downloads <span class="spacer"></span>
+      <label class="row" style="gap:6px;font-weight:400;font-size:.9rem" title="How many songs are downloaded at the same time">At once:
+        <select id="parallel"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
       <button class="small" id="cancel">Stop waiting ones</button>
       <button class="small" id="clear">Clear finished</button></h2>
     <div class="jobs" id="jobs"><div class="empty">Nothing yet – add some songs above.</div></div>
   </section>
 
+  <!-- Playlists -->
+  <section class="card">
+    <h2>3. Your YouTube playlists <span class="spacer"></span>
+      <button class="small green" id="updateAll">⟳ Check all for new songs</button></h2>
+    <div class="pls" id="playlists"></div>
+  </section>
+
   <!-- Library + folder -->
   <section class="card">
-    <h2>3. Your songs <span class="spacer"></span>
+    <h2>4. Your songs <span class="spacer"></span>
+      <button class="small" id="forget" title="Forget which songs were downloaded, so they can be downloaded again">Forget download history</button>
       <button class="small" id="refreshLib">Refresh</button></h2>
     <div class="row" style="margin-bottom:14px">
       <span class="path" id="outdir">…</span>
@@ -153,7 +220,7 @@ https://www.youtube.com/playlist?list=...
 
   <!-- USB -->
   <section class="card">
-    <h2>4. Copy to USB stick for the car</h2>
+    <h2>5. Copy to USB stick for the car</h2>
     <div class="row">
       <select id="drives" style="min-width:260px"><option>Looking for USB sticks…</option></select>
       <button class="small" id="refreshDrives">↻</button>
@@ -171,6 +238,8 @@ https://www.youtube.com/playlist?list=...
         <li>Most car radios want the USB stick formatted as <b>FAT32</b> (sticks up to 32 GB usually are).</li>
         <li>If the radio shows <b>????</b> or boxes instead of Greek letters, tick <b>Greeklish names</b> and download again into a new folder.</li>
         <li>If the radio won't play some songs, try turning off <b>Cover picture</b> (a few old radios dislike it).</li>
+        <li><b>Your YouTube playlists:</b> keep a playlist on YouTube for the kids, then press <b>Check for new songs</b> here – only the new ones are downloaded.</li>
+        <li>YouTube's own sound is about 130–160 kbps, so 192 kbps already keeps everything; 320 kbps only makes bigger files.</li>
         <li>If downloads suddenly stop working, close the app and start it again – it updates the downloader automatically.</li>
         <li>Age-restricted and private videos can't be downloaded.</li>
       </ul>
@@ -195,48 +264,72 @@ async function api(path, body) {
   return data;
 }
 
-// Remember option choices between visits
-const OPT_IDS = ["quality", "clean_titles", "cover", "trim_silence", "normalize", "whole_playlist", "greeklish"];
+// ---- Options (remembered between visits)
+const OPT_IDS = ["quality", "volume", "trim_silence", "cut_talking", "car_mode", "clean_titles", "cover",
+                 "greeklish", "split_chapters", "skip_done", "whole_playlist"];
 function loadOpts() {
   const saved = JSON.parse(localStorage.getItem("opts") || "{}");
   for (const id of OPT_IDS) if (id in saved) {
     const el = $(id); el.type === "checkbox" ? (el.checked = saved[id]) : (el.value = saved[id]);
   }
+  if (localStorage.getItem("optsOpen") === "0") $("optsBox").open = false;
 }
-function saveOpts() {
+function opts() {
   const o = {};
   for (const id of OPT_IDS) { const el = $(id); o[id] = el.type === "checkbox" ? el.checked : el.value; }
   localStorage.setItem("opts", JSON.stringify(o));
   return o;
 }
-OPT_IDS.forEach(id => $(id).addEventListener("change", saveOpts));
+OPT_IDS.forEach(id => $(id).addEventListener("change", opts));
+$("optsBox").addEventListener("toggle", () => localStorage.setItem("optsOpen", $("optsBox").open ? "1" : "0"));
 
+async function addText(text) {
+  await api("/api/add", { text, folder: $("folder").value, ...opts() });
+  poll();
+}
 $("go").onclick = async () => {
   const text = $("input").value.trim();
   if (!text) { $("input").focus(); return; }
   $("go").disabled = true;
-  try {
-    await api("/api/add", { text, folder: $("folder").value, ...saveOpts() });
-    $("input").value = "";
-    poll();
-  } catch (e) { alert(e.message); }
+  try { await addText(text); $("input").value = ""; } catch (e) { alert(e.message); }
   $("go").disabled = false;
 };
 $("input").addEventListener("keydown", e => { if (e.key === "Enter" && e.ctrlKey) $("go").click(); });
-$("clear").onclick = () => api("/api/clear", {}).then(poll);
-$("cancel").onclick = () => api("/api/cancel", {}).then(poll);
-$("openFolder").onclick = () => api("/api/open-folder", {});
-$("change").onclick = async () => {
-  try { const r = await api("/api/pick-folder", {}); $("outdir").textContent = r.output_dir; loadLibrary(); }
-  catch (e) {
-    const p = prompt("Type the folder where MP3s should be saved:", $("outdir").textContent);
-    if (p) try { const r = await api("/api/settings", { output_dir: p }); $("outdir").textContent = r.output_dir; loadLibrary(); }
-           catch (e2) { alert(e2.message); }
-  }
+
+// ---- Search
+const fmtDur = s => s ? `${Math.floor(s / 3600) ? Math.floor(s / 3600) + ":" : ""}${String(Math.floor(s / 60) % 60).padStart(Math.floor(s / 3600) ? 2 : 1, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}` : "";
+const fmtViews = v => !v ? "" : v >= 1e9 ? (v / 1e9).toFixed(1) + "B views" : v >= 1e6 ? (v / 1e6).toFixed(1) + "M views"
+  : v >= 1e3 ? Math.round(v / 1e3) + "K views" : v + " views";
+$("searchForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const q = $("q").value.trim(); if (!q) return;
+  $("searchBtn").disabled = true;
+  $("results").innerHTML = '<div class="empty" style="grid-column:1/-1">Searching…</div>';
+  try {
+    const { results } = await api("/api/search?q=" + encodeURIComponent(q));
+    $("results").innerHTML = results.length ? results.map(r => `<div class="res">
+        <div class="img"><img src="${esc(r.thumb)}" alt="" loading="lazy">${r.duration ? `<span class="dur">${fmtDur(r.duration)}</span>` : ""}</div>
+        <div class="body"><div class="ttl" title="${esc(r.title)}">${esc(r.title)}</div>
+          <div class="sub">${esc(r.channel)}${r.views ? " · " + fmtViews(r.views) : ""}</div>
+          <div class="row" style="gap:6px">
+            <button class="small green" data-url="${esc(r.url)}" style="flex:1">+ Add</button>
+            <a class="small" href="${esc(r.url)}" target="_blank" rel="noopener" title="Watch on YouTube" style="font-size:.85rem">▶ YouTube</a>
+          </div></div></div>`).join("")
+      : '<div class="empty" style="grid-column:1/-1">Nothing found.</div>';
+  } catch (err) { $("results").innerHTML = `<div class="empty bad" style="grid-column:1/-1">${esc(err.message)}</div>`; }
+  $("searchBtn").disabled = false;
 };
+$("results").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-url]"); if (!b || b.disabled) return;
+  b.disabled = true;
+  try { await addText(b.dataset.url); b.textContent = "✓ Added"; } catch (err) { alert(err.message); b.disabled = false; }
+});
 
 // ---- Downloads list
-let lastDoneCount = -1, timer = null;
+$("clear").onclick = () => api("/api/clear", {}).then(poll);
+$("cancel").onclick = () => api("/api/cancel", {}).then(poll);
+$("parallel").onchange = () => api("/api/settings", { parallel: +$("parallel").value });
+let lastDoneCount = -1, timer = null, lastPlaylists = "";
 function renderJobs(jobs) {
   if (!jobs.length) { $("jobs").innerHTML = '<div class="empty">Nothing yet – add some songs above.</div>'; return; }
   const byParent = {};
@@ -246,9 +339,10 @@ function renderJobs(jobs) {
       const kids = byParent[j.id] || [];
       const fin = kids.filter(k => ["done", "skipped"].includes(k.status)).length;
       const err = kids.filter(k => k.status === "error").length;
+      const badge = kids.length ? `${fin} / ${kids.length} ready${err ? ` · ${err} problem${err > 1 ? "s" : ""}` : ""}` : "Up to date ✓";
       return `<div class="job pl"><div class="t">📁 ${esc(j.title)}</div>
-        <span class="badge">${fin} / ${j.track_total} ready${err ? ` · ${err} problem${err > 1 ? "s" : ""}` : ""}</span>
-        <div class="m">Folder: ${esc(j.folder)}</div></div>`;
+        <span class="badge ${kids.length ? "" : "done"}">${badge}</span>
+        <div class="m">${esc(j.message)} · Folder: ${esc(j.folder)}</div></div>`;
     }
     const active = ["downloading", "converting", "looking"].includes(j.status);
     const msg = j.status === "error" ? `<div class="m err">${esc(j.message)}
@@ -264,6 +358,29 @@ function renderJobs(jobs) {
 }
 window.retry = (id) => api("/api/retry", { id }).then(poll);
 
+// ---- Playlists
+function renderPlaylists(pls) {
+  const key = JSON.stringify(pls); if (key === lastPlaylists) return; lastPlaylists = key;
+  $("updateAll").disabled = !pls.length;
+  $("playlists").innerHTML = pls.length ? pls.map(p => `<div class="pl-item">
+      <div class="info"><div class="name">📁 ${esc(p.title)}</div>
+        <div class="sub">${p.count} songs · folder “${esc(p.folder)}” · last checked ${esc(p.updated)}</div></div>
+      <button class="small green" data-update="${esc(p.id)}">⟳ Check for new songs</button>
+      <a class="small" href="${esc(p.url)}" target="_blank" rel="noopener" style="font-size:.85rem">Open on YouTube</a>
+      <button class="small" data-remove="${esc(p.id)}" title="Stop keeping this playlist up to date (songs are not deleted)">✕</button>
+    </div>`).join("")
+    : '<div class="empty">Playlists you download appear here. Later, one click fetches only the new songs.</div>';
+}
+$("playlists").addEventListener("click", async e => {
+  const u = e.target.closest("[data-update]"), r = e.target.closest("[data-remove]");
+  if (u) { u.disabled = true; await api("/api/playlists/update", { id: u.dataset.update, ...opts() }); poll(); u.disabled = false; }
+  if (r && confirm("Stop keeping this playlist up to date? (The songs stay on your PC.)")) {
+    await api("/api/playlists/remove", { id: r.dataset.remove }); poll();
+  }
+});
+$("updateAll").onclick = async () => { await api("/api/playlists/update", opts()); poll(); };
+
+// ---- USB status
 function renderCopy(c) {
   const el = $("usbStatus");
   if (c.running) el.innerHTML = `Copying ${c.done} / ${c.total}… <span class="hint">${esc(c.current)}</span>`;
@@ -280,7 +397,11 @@ async function poll() {
     const s = await api("/api/state");
     renderJobs(s.jobs);
     renderCopy(s.copy);
+    renderPlaylists(s.playlists);
     $("outdir").textContent = s.output_dir;
+    if (document.activeElement !== $("parallel")) $("parallel").value = s.parallel;
+    $("forget").textContent = `Forget download history (${s.history})`;
+    $("forget").disabled = !s.history;
     busy = s.copy.running || s.jobs.some(j => ["queued", "looking", "downloading", "converting"].includes(j.status));
     const doneCount = s.jobs.filter(j => j.status === "done").length;
     if (doneCount !== lastDoneCount) { lastDoneCount = doneCount; loadLibrary(); }
@@ -289,6 +410,19 @@ async function poll() {
 }
 
 // ---- Library
+$("openFolder").onclick = () => api("/api/open-folder", {});
+$("change").onclick = async () => {
+  try { const r = await api("/api/pick-folder", {}); $("outdir").textContent = r.output_dir; loadLibrary(); }
+  catch (e) {
+    const p = prompt("Type the folder where MP3s should be saved:", $("outdir").textContent);
+    if (p) try { const r = await api("/api/settings", { output_dir: p }); $("outdir").textContent = r.output_dir; loadLibrary(); }
+           catch (e2) { alert(e2.message); }
+  }
+};
+$("forget").onclick = async () => {
+  if (!confirm("Forget which songs were downloaded before? Songs are not deleted – they could just be downloaded again.")) return;
+  await api("/api/history/clear", {}); poll();
+};
 const fmtSize = b => b > 1e6 ? (b / 1e6).toFixed(1) + " MB" : Math.round(b / 1e3) + " KB";
 let playing = null;
 async function loadLibrary() {
@@ -298,7 +432,7 @@ async function loadLibrary() {
   $("library").innerHTML = `<p class="hint" style="margin:0 0 10px">${total} song${total === 1 ? "" : "s"}</p>` +
     folders.map(f => `<details class="lib-folder" ${folders.length === 1 ? "open" : ""}>
       <summary>📁 ${esc(f.folder || "(main folder)")} <span class="count">${f.songs.length} songs</span>
-        <button class="small" onclick="event.preventDefault();api('/api/open-folder',{folder:${esc(JSON.stringify(f.folder))}})">Open</button>
+        <button class="small" data-open="${esc(f.folder)}">Open</button>
       </summary>
       ${f.songs.map(s => `<div class="song">
         <button class="play" data-path="${esc(s.path)}" title="Listen">▶</button>
@@ -307,6 +441,8 @@ async function loadLibrary() {
 }
 $("refreshLib").onclick = loadLibrary;
 $("library").addEventListener("click", e => {
+  const o = e.target.closest("[data-open]");
+  if (o) { e.preventDefault(); api("/api/open-folder", { folder: o.dataset.open }); return; }
   const b = e.target.closest(".play"); if (!b) return;
   const player = $("player");
   document.querySelectorAll(".play").forEach(x => x.textContent = "▶");
