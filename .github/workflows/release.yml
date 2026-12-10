@@ -1,0 +1,43 @@
+# Builds Tragoudakia.exe and publishes it as a GitHub release whenever a
+# version tag is pushed (e.g. v1.1.0). The apps already out there see the new
+# release and offer an "Update" button.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Check that version.py matches the tag
+        shell: bash
+        run: |
+          v=$(python -c "import version; print(version.APP_VERSION)")
+          if [ "v$v" != "$GITHUB_REF_NAME" ]; then
+            echo "version.py says $v but the tag is $GITHUB_REF_NAME"; exit 1
+          fi
+
+      - name: Install
+        run: pip install -r requirements-build.txt
+
+      - name: Build Tragoudakia.exe
+        run: pyinstaller --noconfirm Tragoudakia.spec
+
+      - name: Publish the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/Tragoudakia.exe \
+            --title "Τραγουδάκια $GITHUB_REF_NAME" --generate-notes

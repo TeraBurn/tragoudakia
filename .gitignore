@@ -15,3 +15,7 @@ playlists.json
 # Editor / tool folders
 .claude/
 .vscode/
+
+# PyInstaller output (the .exe is built on GitHub for each release)
+build/
+dist/

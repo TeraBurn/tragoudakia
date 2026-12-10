@@ -29,26 +29,47 @@ import webbrowser
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-import imageio_ffmpeg
-import yt_dlp
-from flask import Flask, abort, jsonify, request, send_from_directory
-from mutagen.id3 import APIC, ID3, TALB, TIT2, TPE1, TPE2, TRCK, ID3NoHeaderError
+import selfupdate
+import updater
+from version import APP_VERSION
 
+# Tragoudakia.exe (built with PyInstaller) unpacks itself into a temporary
+# folder, so it keeps its data in %LOCALAPPDATA%\Tragoudakia and saves songs
+# to Music\Τραγουδάκια. Run from source, everything stays next to app.py.
+FROZEN = getattr(sys, "frozen", False)
 APP_DIR = Path(__file__).resolve().parent
-STATIC_DIR = APP_DIR / "static"
-SETTINGS_FILE = APP_DIR / "settings.json"
-HISTORY_FILE = APP_DIR / "history.json"
-PLAYLISTS_FILE = APP_DIR / "playlists.json"
-WORK_DIR = APP_DIR / ".work"
-DEFAULT_OUT = APP_DIR / "MP3s"
+if FROZEN:
+    RES_DIR = Path(getattr(sys, "_MEIPASS", APP_DIR))
+    DATA_DIR = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "Tragoudakia"
+    DEFAULT_OUT = Path.home() / "Music" / "Τραγουδάκια"
+    BIN_DIR = RES_DIR / "bin"
+else:
+    RES_DIR = DATA_DIR = APP_DIR
+    DEFAULT_OUT = APP_DIR / "MP3s"
+    BIN_DIR = Path(sys.executable).parent  # the venv's Scripts folder
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+STATIC_DIR = RES_DIR / "static"
+SETTINGS_FILE = DATA_DIR / "settings.json"
+HISTORY_FILE = DATA_DIR / "history.json"
+PLAYLISTS_FILE = DATA_DIR / "playlists.json"
+WORK_DIR = DATA_DIR / ".work"
+UPDATES_DIR = DATA_DIR / "updates"
 HOST = "127.0.0.1"
 PORT = 8765
 MAX_PARALLEL = 6
 DEFAULT_PARALLEL = 3
 
-# The "deno" JavaScript runtime (installed into the virtualenv) is needed by
-# yt-dlp to read YouTube pages. Put the venv's Scripts folder on PATH.
-os.environ["PATH"] = str(Path(sys.executable).parent) + os.pathsep + os.environ.get("PATH", "")
+# yt-dlp needs the "deno" JavaScript runtime to read YouTube pages.
+os.environ["PATH"] = str(BIN_DIR) + os.pathsep + os.environ.get("PATH", "")
+# Newer yt-dlp downloaded by the .exe (see updater.py) wins over the bundled one.
+YTDLP_VERSIONS = updater.activate(UPDATES_DIR) if FROZEN else {}
+UPDATE_STATUS: dict = {}
+
+import imageio_ffmpeg  # noqa: E402
+import yt_dlp  # noqa: E402
+from flask import Flask, abort, jsonify, request, send_from_directory  # noqa: E402
+from mutagen.id3 import APIC, ID3, TALB, TIT2, TPE1, TPE2, TRCK, ID3NoHeaderError  # noqa: E402
+
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
 
 
@@ -212,8 +233,9 @@ KEEP_START, KEEP_END = 0.2, 0.5   # seconds of silence kept so songs don't start
 # lost under road noise (threshold ≈ -21 dB, ratio 3:1, +4 dB make-up).
 CAR_FILTER = "acompressor=threshold=0.089:ratio=3:attack=15:release=250:knee=2.8:makeup=1.6"
 # Volume levelling targets: (integrated loudness LUFS, true-peak dBTP)
-VOLUME_TARGETS = {"even": (-14.0, -1.5), "soft": (-18.0, -2.0)}
-MAX_LIMIT_DB = 6.0            # at most this much peak limiting; beyond it we turn the song down instead
+# (loudness LUFS, peak ceiling dBTP). "even" is the default: loud and every song the same.
+VOLUME_TARGETS = {"even": (-11.0, -1.0), "car": (-10.0, -1.0), "soft": (-17.0, -2.0)}
+MAX_LIMIT_DB = 7.0            # at most this much peak limiting; beyond it we turn the song down instead
 SPLIT_MIN_SECONDS = 10 * 60   # only split videos at least this long into songs
 MIN_CHAPTER_SECONDS = 15
 
@@ -224,7 +246,7 @@ def run_ffmpeg(args: list[str]) -> str:
                        text=True, encoding="utf-8", errors="replace", creationflags=flags)
     if r.returncode != 0:
         tail = " ".join(r.stderr.strip().splitlines()[-2:])
-        raise RuntimeError(f"Converting failed: {tail[:200]}")
+        raise UserError("err_convert", text=tail[:200])
     return r.stderr
 
 
@@ -426,7 +448,7 @@ def usable_chapters(info: dict) -> list[tuple[float, float, str]]:
         # Before download, chapters only have start times: a song ends where the next one starts.
         end = float(c.get("end_time") or (chapters[i + 1].get("start_time") if i + 1 < len(chapters) else duration))
         if end - start >= MIN_CHAPTER_SECONDS:
-            title = re.sub(r"^\s*\d{1,3}\s*[.)\-–:]\s*", "", c.get("title") or "") or f"Part {i + 1}"
+            title = re.sub(r"^\s*\d{1,3}\s*[.)\-–:]\s*", "", c.get("title") or "") or f"{T('part')} {i + 1}"
             out.append((start, end, title))
     if len(out) < 2:
         return []
@@ -452,7 +474,7 @@ class Job:
     title: str = ""
     status: str = "queued"    # queued, looking, downloading, converting, done, skipped, error, cancelled, playlist
     progress: float = 0.0
-    message: str = ""
+    message: str | dict = ""   # text, or M(key, ...) shown in the chosen language
     folder: str = ""          # sub-folder inside the output folder
     file: str = ""            # final path relative to output folder
     album: str = ""
@@ -512,27 +534,55 @@ def enqueue(job: Job) -> None:
     QUEUE.put(job.id)
 
 
+def M(key: str, **args) -> dict:
+    """A message for the screen, by key. The page shows it in the chosen language."""
+    return {"k": key, "a": args}
+
+
+class UserError(RuntimeError):
+    """A problem to show the user, by message key."""
+
+    def __init__(self, key: str, **args):
+        super().__init__(key)
+        self.key, self.args_ = key, args
+
+
+SERVER_TEXT = {
+    "el": {"name": "Τραγουδάκια", "part": "Μέρος", "playlist": "Λίστα", "pick": "Πού να αποθηκεύονται τα MP3;",
+           "close": "Φτιάχνονται ακόμα τραγούδια. Να κλείσει; Όσα δεν τελείωσαν θα χαθούν."},
+    "en": {"name": "Tragoudakia", "part": "Part", "playlist": "Playlist", "pick": "Where should the MP3s be saved?",
+           "close": "Songs are still being made. Close anyway? Unfinished songs will be lost."},
+}
+
+
+def T(key: str) -> str:
+    """Text the app itself writes (dialogs, fallback names), in the chosen language."""
+    return SERVER_TEXT.get(SETTINGS.data.get("lang"), SERVER_TEXT["el"])[key]
+
+
 def update(job: Job, **kw) -> None:
     with LOCK:
         for k, v in kw.items():
             setattr(job, k, v)
 
 
-def friendly_error(err: object) -> str:
+def friendly_error(err: object) -> dict:
+    if isinstance(err, UserError):
+        return M(err.key, **err.args_)
     msg = re.sub(r"\x1b\[[0-9;]*m", "", str(err)).replace("ERROR: ", "").strip()
     low = msg.lower()
     if "confirm your age" in low or "age-restricted" in low or "inappropriate for some users" in low:
-        return "Age-restricted video – YouTube won't allow it without signing in."
+        return M("err_age")
     if "private video" in low:
-        return "This video is private."
+        return M("err_private")
     if "not a bot" in low:
-        return "YouTube asked for a bot check. Wait a bit and try again (restarting the app also updates the downloader)."
+        return M("err_bot")
     if "video unavailable" in low or "not available" in low:
-        return "Video unavailable (removed, or blocked in your country)."
+        return M("err_unavailable")
     if "getaddrinfo" in low or "unable to download webpage" in low or "timed out" in low:
-        return "Network problem – check your internet connection."
+        return M("err_network")
     msg = re.sub(r"^\[[^\]]+\]\s*[\w-]+:\s*", "", msg)
-    return msg[:300]
+    return M("err_other", text=msg[:300])
 
 
 def base_opts() -> dict:
@@ -556,7 +606,7 @@ def make_track(job: Job, url: str, raw_title: str, folder: str, album: str, no: 
 
 def resolve(job: Job) -> None:
     """Look up what the user pasted: a playlist, a search, or another site's link."""
-    update(job, status="looking", message="Looking it up…")
+    update(job, status="looking", message=M("looking"))
     o = base_opts()
     o.update(extract_flat="in_playlist", noplaylist=not job.opts.get("whole_playlist"))
     with yt_dlp.YoutubeDL(o) as ydl:
@@ -580,7 +630,7 @@ def resolve(job: Job) -> None:
     hidden = sum(1 for e in videos if unavailable(e))
     if job.url.startswith("ytsearch"):
         if not videos:
-            raise RuntimeError("Nothing found for that search.")
+            raise UserError("err_search_none")
         e = next((v for v in videos if not unavailable(v)), videos[0])
         make_track(job, e.get("url") or f"https://www.youtube.com/watch?v={e['id']}",
                    e.get("title") or e.get("id"), user_folder, user_folder,
@@ -589,10 +639,10 @@ def resolve(job: Job) -> None:
         return
     if not videos:
         if any(e.get("ie_key") == "YoutubeTab" for e in entries):
-            raise RuntimeError("This looks like a channel. Open its 'Videos' tab or a playlist and paste that link.")
-        raise RuntimeError("This playlist is empty (or all its videos are private).")
+            raise UserError("err_channel")
+        raise UserError("err_pl_empty")
 
-    pl_title = maybe_greeklish(info.get("title") or "Playlist", job.opts)
+    pl_title = maybe_greeklish(info.get("title") or T("playlist"), job.opts)
     folder = user_folder or safe_name(pl_title, 60)
     total = len(videos)
     skip = job.opts.get("skip_done", True)
@@ -601,13 +651,7 @@ def resolve(job: Job) -> None:
            if not unavailable(e) and not (skip and in_history(folder, e.get("id")))]
     already = total - hidden - len(new)
 
-    msg = f"{total - hidden} songs"
-    if already and new:
-        msg += f" · {len(new)} new, {already} already downloaded"
-    elif already:
-        msg = f"No new songs – all {already} already downloaded"
-    if hidden:
-        msg += f" · {hidden} unavailable (private or deleted)"
+    msg = M("pl_summary", songs=total - hidden, new=len(new), already=already, hidden=hidden)
     update(job, kind="playlist", status="playlist", title=pl_title, folder=folder, message=msg, track_total=total)
 
     # Remember real playlists so they can be updated later (not YouTube "Mix" radios).
@@ -655,7 +699,7 @@ def download_track(job: Job) -> None:
     folder = job.folder
     skip = o.get("skip_done", True)
     if skip and in_history(folder, job.video_id):
-        update(job, status="skipped", progress=100, message="Already downloaded before")
+        update(job, status="skipped", progress=100, message=M("already_before"))
         return
 
     tmp = WORK_DIR / job.id
@@ -688,10 +732,10 @@ def download_track(job: Job) -> None:
                     break
                 raw = ydl.extract_info(raw["url"], ie_key=raw.get("ie_key"), download=False, process=False)
             if raw.get("_type") in ("playlist", "multi_video"):
-                raise RuntimeError("This link is a playlist – paste it again with “Whole playlist” ticked.")
+                raise UserError("err_is_playlist")
             vid = raw.get("id") or job.video_id
             if skip and in_history(folder, vid):
-                update(job, status="skipped", progress=100, message="Already downloaded before", video_id=vid)
+                update(job, status="skipped", progress=100, message=M("already_before"), video_id=vid)
                 return
             file_title, tag_title, artist, album = song_meta(raw, job)
             duration = float(raw.get("duration") or job.duration or 0)
@@ -703,7 +747,7 @@ def download_track(job: Job) -> None:
             final = out_dir() / folder / (fname + ".mp3")
             chapters = usable_chapters(raw) if o.get("split_chapters", True) else []
             if final.exists() and not chapters:
-                update(job, status="skipped", progress=100, message="Already downloaded",
+                update(job, status="skipped", progress=100, message=M("already_file"),
                        file=str(final.relative_to(out_dir())))
                 add_history(folder, vid, file_title, [final.relative_to(out_dir()).as_posix()], job.track_no)
                 return
@@ -713,7 +757,7 @@ def download_track(job: Job) -> None:
         downloads = info.get("requested_downloads") or []
         audio = Path(downloads[0]["filepath"]) if downloads and downloads[0].get("filepath") else None
         if not audio or not audio.exists():
-            raise RuntimeError("Download failed.")
+            raise UserError("err_download")
         thumb = next((p for p in tmp.iterdir() if p.suffix.lower() in (".webp", ".jpg", ".jpeg", ".png")), None)
 
         update(job, status="converting", progress=62)
@@ -729,7 +773,7 @@ def download_track(job: Job) -> None:
             width = max(2, len(str(len(chapters))))
             files = []
             for i, (start, end, ch_title) in enumerate(chapters, 1):
-                update(job, message=f"Making song {i} of {len(chapters)}", progress=62 + 36 * (i - 1) / len(chapters))
+                update(job, message=M("making_part", i=i, n=len(chapters)), progress=62 + 36 * (i - 1) / len(chapters))
                 title = display_title(ch_title, o)
                 dest = out_dir() / rel_folder / f"{i:0{width}d} - {safe_name(title)}.mp3"
                 part = tmp / f"part{i}.mp3"
@@ -740,11 +784,11 @@ def download_track(job: Job) -> None:
                 files.append(dest.relative_to(out_dir()).as_posix())
             add_history(folder, vid, file_title, files, job.track_no)
             update(job, status="done", progress=100, file=rel_folder,
-                   message=f"Split into {len(chapters)} songs → folder “{rel_folder}”")
+                   message=M("split_done", n=len(chapters), folder=rel_folder))
             return
 
         if talk:
-            update(job, message=f"Cutting {sum(b - a for a, b in talk):.0f}s of talking")
+            update(job, message=M("cutting_talk", s=round(sum(b - a for a, b in talk))))
         part = tmp / "out.mp3"
         encode_mp3(audio, part, o, cut=talk, duration=duration)
         tag_mp3(part, tag_title, artist, album, job.track_no, job.track_total, cover)
@@ -752,8 +796,8 @@ def download_track(job: Job) -> None:
         shutil.move(str(part), final)
         rel = final.relative_to(out_dir()).as_posix()
         add_history(folder, vid, file_title, [rel], job.track_no)
-        note = f"Cut {sum(b - a for a, b in talk):.0f}s of talking · " if talk else ""
-        update(job, status="done", progress=100, file=rel, message=note + rel)
+        update(job, status="done", progress=100, file=rel,
+               message=M("done_file", file=rel, s=round(sum(b - a for a, b in talk))))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -782,7 +826,7 @@ def worker() -> None:
 # --------------------------------------------------------------------------
 # USB sticks
 # --------------------------------------------------------------------------
-COPY = {"running": False, "done": 0, "total": 0, "copied": 0, "skipped": 0, "current": "", "error": "", "drive": "", "finished": False}
+COPY = {"running": False, "done": 0, "total": 0, "copied": 0, "skipped": 0, "current": "", "error": None, "drive": "", "finished": False}
 
 
 def removable_drives() -> list[dict]:
@@ -829,7 +873,7 @@ def copy_to_usb(root: str) -> None:
                 COPY["copied"] += 1
             COPY["done"] += 1
     except OSError as e:
-        COPY["error"] = "USB stick is full." if getattr(e, "winerror", None) == 112 or e.errno == 28 else str(e)
+        COPY["error"] = M("usb_full") if getattr(e, "winerror", None) == 112 or e.errno == 28 else M("err_other", text=str(e))
     finally:
         COPY.update(running=False, finished=True, current="")
 
@@ -872,19 +916,51 @@ def state():
     for j in jobs:
         j.pop("opts", None)
     return jsonify(jobs=jobs, copy=COPY, output_dir=str(out_dir()), parallel=GATE.limit(),
-                   playlists=playlists_list(), history=len(HISTORY.data))
+                   playlists=playlists_list(), history=len(HISTORY.data),
+                   ytdlp=YTDLP_VERSIONS.get("yt-dlp") or yt_dlp.version.__version__,
+                   update_ready=UPDATE_STATUS.get("ready", ""),
+                   app_version=APP_VERSION, app_update=selfupdate.STATE)
+
+
+@app.post("/api/app-update")
+def app_update():
+    """Install the newer Tragoudakia from GitHub (or say where to get it)."""
+    if busy():
+        return jsonify(error=M("err_update_busy")), 409
+    if not selfupdate.STATE["can_install"]:
+        return jsonify(open=selfupdate.STATE["page"])
+    selfupdate.install(quit_app)
+    return jsonify(ok=True)
+
+
+def quit_app() -> None:
+    """Close the window and end the app (used after an update)."""
+    threading.Timer(1.5, lambda: os._exit(0)).start()  # even if the window is slow to close
+    if WINDOW:
+        try:
+            WINDOW[0].destroy()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def busy() -> bool:
+    """True while songs are still waiting or being made."""
+    with LOCK:
+        return any(j.status not in ("done", "skipped", "error", "cancelled") for j in JOBS.values())
 
 
 def read_opts(data: dict) -> dict:
     folder = str(data.get("folder", "")).strip()
-    volume = data.get("volume")
-    if volume not in ("off", "even", "soft"):
-        volume = "even" if data.get("normalize") else "off"
+    volume = data.get("volume", "even")
+    if volume not in ("off", "even", "car", "soft"):
+        volume = "even"
+    if volume == "even" and data.get("car_mode"):  # older saved settings
+        volume = "car"
     return {
         "quality": str(data.get("quality", "192")),
         "cover": bool(data.get("cover", True)),
         "volume": volume,
-        "car_mode": bool(data.get("car_mode", False)),
+        "car_mode": volume == "car",
         "cut_talking": bool(data.get("cut_talking", True)),
         "split_chapters": bool(data.get("split_chapters", True)),
         "skip_done": bool(data.get("skip_done", True)),
@@ -958,7 +1034,7 @@ def playlists_update():
         if wanted and p["id"] != wanted:
             continue
         o = dict(opts, folder=p["folder"], whole_playlist=True, skip_done=True)
-        enqueue(new_job(kind="resolve", source=p["url"], url=p["url"], opts=o, title=f"Checking “{p['title']}”…"))
+        enqueue(new_job(kind="resolve", source=p["url"], url=p["url"], opts=o, title=p["title"], message=M("checking")))
         n += 1
     return jsonify(queued=n)
 
@@ -1018,7 +1094,7 @@ def cancel():
     with LOCK:
         for j in JOBS.values():
             if j.status == "queued":
-                j.status, j.message = "cancelled", "Cancelled"
+                j.status, j.message = "cancelled", ""
     return jsonify(ok=True)
 
 
@@ -1034,17 +1110,24 @@ def set_settings():
         try:
             SETTINGS.data["parallel"] = max(1, min(MAX_PARALLEL, int(data["parallel"])))
         except (TypeError, ValueError):
-            return jsonify(error="Invalid number."), 400
+            return jsonify(error=M("err_number")), 400
         with GATE.cond:
             GATE.cond.notify_all()
+    if data.get("lang") in ("el", "en"):
+        SETTINGS.data["lang"] = data["lang"]
+        if WINDOW:
+            try:
+                WINDOW[0].set_title(T("name"))
+            except Exception:  # noqa: BLE001
+                pass
     if "output_dir" in data:
         path = str(data.get("output_dir", "")).strip()
         if not path:
-            return jsonify(error="Please enter a folder."), 400
+            return jsonify(error=M("err_need_folder")), 400
         try:
             Path(path).mkdir(parents=True, exist_ok=True)
         except OSError as e:
-            return jsonify(error=f"Can't use that folder: {e}"), 400
+            return jsonify(error=M("err_folder", text=str(e))), 400
         SETTINGS.data["output_dir"] = str(Path(path).resolve())
     SETTINGS.save()
     return jsonify(output_dir=str(out_dir()), parallel=GATE.limit())
@@ -1052,16 +1135,26 @@ def set_settings():
 
 @app.post("/api/pick-folder")
 def pick_folder():
+    if WINDOW:
+        import webview
+        try:
+            picked = WINDOW[0].create_file_dialog(webview.FileDialog.FOLDER, directory=str(out_dir()))
+        except Exception as e:  # noqa: BLE001
+            return jsonify(error=M("err_picker", text=str(e))), 500
+        if picked:
+            SETTINGS.data["output_dir"] = str(Path(picked[0]).resolve())
+            SETTINGS.save()
+        return jsonify(output_dir=str(out_dir()))
     try:
         import tkinter as tk
         from tkinter import filedialog
         root = tk.Tk()
         root.withdraw()
         root.attributes("-topmost", True)
-        chosen = filedialog.askdirectory(initialdir=str(out_dir()), title="Where should the MP3s be saved?")
+        chosen = filedialog.askdirectory(initialdir=str(out_dir()), title=T("pick"))
         root.destroy()
     except Exception as e:  # noqa: BLE001
-        return jsonify(error=f"Folder picker unavailable: {e}"), 500
+        return jsonify(error=M("err_picker", text=str(e))), 500
     if chosen:
         SETTINGS.data["output_dir"] = str(Path(chosen).resolve())
         SETTINGS.save()
@@ -1096,6 +1189,58 @@ def file(rel: str):
     return send_from_directory(out_dir(), rel)
 
 
+def song_path(rel: str) -> Path | None:
+    """A song inside the output folder, or None (never outside it)."""
+    base = out_dir().resolve()
+    target = (base / rel).resolve()
+    if target.suffix.lower() != ".mp3" or not target.is_relative_to(base) or not target.is_file():
+        return None
+    return target
+
+
+@app.get("/api/cover/<path:rel>")
+def cover(rel: str):
+    """The picture inside an MP3, for the song list."""
+    target = song_path(rel)
+    try:
+        pics = ID3(target).getall("APIC") if target else []
+    except Exception:  # noqa: BLE001
+        pics = []
+    if not pics:
+        abort(404)
+    resp = app.response_class(pics[0].data, mimetype=pics[0].mime or "image/jpeg")
+    resp.headers["Cache-Control"] = "max-age=86400"
+    return resp
+
+
+@app.post("/api/delete")
+def delete_song():
+    """Move one song to the Recycle Bin (it can be restored from there)."""
+    rel = str((request.get_json(force=True) or {}).get("path", ""))
+    target = song_path(rel)
+    if not target:
+        return jsonify(error=M("err_not_found")), 404
+    from send2trash import send2trash
+    try:
+        send2trash(str(target))
+    except Exception as e:  # noqa: BLE001
+        return jsonify(error=M("err_other", text=str(e))), 500
+    # Forget it was downloaded, so it can be downloaded again later.
+    rel_posix = target.relative_to(out_dir().resolve()).as_posix()
+    with HISTORY.lock:
+        for k in [k for k, v in HISTORY.data.items() if rel_posix in (v.get("files") or [])]:
+            HISTORY.data.pop(k)
+        HISTORY.save()
+    # Remove the folder too if that was its last song.
+    folder = target.parent
+    try:
+        if folder != out_dir().resolve() and not any(folder.iterdir()):
+            folder.rmdir()
+    except OSError:
+        pass
+    return jsonify(ok=True)
+
+
 @app.get("/api/drives")
 def drives():
     return jsonify(drives=removable_drives())
@@ -1105,10 +1250,10 @@ def drives():
 def usb_copy():
     root = str((request.get_json(force=True) or {}).get("root", ""))
     if COPY["running"]:
-        return jsonify(error="Already copying."), 409
+        return jsonify(error=M("err_copy_busy")), 409
     if root not in {d["root"] for d in removable_drives()}:
-        return jsonify(error="USB stick not found – is it plugged in?"), 400
-    COPY.update(running=True, finished=False, done=0, total=0, copied=0, skipped=0, current="", error="", drive=root)
+        return jsonify(error=M("err_usb_missing")), 400
+    COPY.update(running=True, finished=False, done=0, total=0, copied=0, skipped=0, current="", error=None, drive=root)
     threading.Thread(target=copy_to_usb, args=(root,), daemon=True).start()
     return jsonify(ok=True)
 
@@ -1119,25 +1264,80 @@ def already_running() -> bool:
         return s.connect_ex((HOST, PORT)) == 0
 
 
-def main() -> None:
-    url = f"http://{HOST}:{PORT}/"
-    if already_running():
-        print(f"Already running – opening {url}")
-        webbrowser.open(url)
-        return
+WINDOW: list = []  # the app's own window, when it has one
+
+
+def start_server() -> None:
     shutil.rmtree(WORK_DIR, ignore_errors=True)
     out_dir()
     for _ in range(MAX_PARALLEL):
         threading.Thread(target=worker, daemon=True).start()
+    if FROZEN:
+        updater.check_in_background(UPDATES_DIR, YTDLP_VERSIONS, UPDATE_STATUS)
+        selfupdate.cleanup_old()
+    selfupdate.check()
+    from werkzeug.serving import make_server
+    server = make_server(HOST, PORT, app, threaded=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+
+def open_window(url: str) -> bool:
+    """Show the app in its own window (Microsoft Edge WebView2, part of
+    Windows 10/11). Returns False if that isn't possible."""
+    try:
+        import webview
+    except ImportError:
+        return False
+    window = webview.create_window(
+        T("name"), url, width=1180, height=880, min_size=(420, 560),
+        background_color="#0f1115", text_select=True)
+    WINDOW.append(window)
+
+    def closing():
+        if not busy():
+            return True
+        return window.create_confirmation_dialog(
+            T("name"), T("close"))
+    window.events.closing += closing
+    try:
+        icon = RES_DIR / "icon.ico"
+        webview.start(icon=str(icon) if icon.exists() else None, private_mode=False,
+                      storage_path=str(DATA_DIR / "webview"))
+    except Exception:  # noqa: BLE001  (no WebView2: fall back to the browser)
+        WINDOW.clear()
+        return False
+    return True
+
+
+def main() -> None:
+    url = f"http://{HOST}:{PORT}/"
+    use_browser = "--browser" in sys.argv or "--no-browser" in sys.argv
+    if "--after-update" in sys.argv:
+        # Started by the old version, which is closing: wait until it has.
+        for _ in range(40):
+            if not already_running():
+                break
+            time.sleep(0.5)
+    if already_running():
+        # A second double-click: show the one that is already running.
+        if use_browser or not open_window(url):
+            webbrowser.open(url)
+        return
+    start_server()
+    if not use_browser and open_window(url):
+        return  # the window was closed: the app ends
     if "--no-browser" not in sys.argv:
-        threading.Timer(1.2, lambda: webbrowser.open(url)).start()
+        threading.Timer(1.0, lambda: webbrowser.open(url)).start()
     print("=" * 60)
     print(f"  Tragoudakia is running at {url}")
     print(f"  Songs are saved to: {out_dir()}")
     print("  Keep this window open while you use it. Close it to stop.")
     print("=" * 60)
-    from werkzeug.serving import run_simple
-    run_simple(HOST, PORT, app, threaded=True)
+    try:
+        while True:
+            time.sleep(3600)
+    except KeyboardInterrupt:
+        pass
 
 
 if __name__ == "__main__":

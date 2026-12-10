@@ -3,3 +3,5 @@ flask
 imageio-ffmpeg
 deno
 mutagen
+send2trash
+pywebview
