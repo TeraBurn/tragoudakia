@@ -1,7 +1,7 @@
 """
 Tragoudakia (Τραγουδάκια) - YouTube songs to MP3 for the car.
 
-A small web app that runs only on this computer. Paste YouTube links
+A small app (Windows and macOS) that runs only on this computer. Paste YouTube links
 (videos or playlists), search for songs, and it saves MP3 files that car
 radios can play, then copies them to a USB stick.
 """
@@ -11,6 +11,7 @@ import ctypes
 import hashlib
 import json
 import os
+import plistlib
 import queue
 import re
 import shutil
@@ -33,14 +34,18 @@ import selfupdate
 import updater
 from version import APP_VERSION
 
-# Tragoudakia.exe (built with PyInstaller) unpacks itself into a temporary
-# folder, so it keeps its data in %LOCALAPPDATA%\Tragoudakia and saves songs
-# to Music\Τραγουδάκια. Run from source, everything stays next to app.py.
+# The packaged app (Tragoudakia.exe / Tragoudakia.app, built with PyInstaller)
+# keeps its data in %LOCALAPPDATA%\Tragoudakia (Windows) or
+# ~/Library/Application Support/Tragoudakia (Mac) and saves songs to
+# Music/Τραγουδάκια. Run from source, everything stays next to app.py.
 FROZEN = getattr(sys, "frozen", False)
 APP_DIR = Path(__file__).resolve().parent
 if FROZEN:
     RES_DIR = Path(getattr(sys, "_MEIPASS", APP_DIR))
-    DATA_DIR = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "Tragoudakia"
+    if sys.platform == "darwin":
+        DATA_DIR = Path.home() / "Library" / "Application Support" / "Tragoudakia"
+    else:
+        DATA_DIR = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "Tragoudakia"
     DEFAULT_OUT = Path.home() / "Music" / "Τραγουδάκια"
     BIN_DIR = RES_DIR / "bin"
 else:
@@ -830,6 +835,8 @@ COPY = {"running": False, "done": 0, "total": 0, "copied": 0, "skipped": 0, "cur
 
 
 def removable_drives() -> list[dict]:
+    if sys.platform == "darwin":
+        return mac_drives()
     if os.name != "nt":
         return []
     k32 = ctypes.windll.kernel32
@@ -851,6 +858,36 @@ def removable_drives() -> list[dict]:
             continue
         drives.append({"root": root, "label": label.value or "USB drive", "fs": fs.value,
                        "free": usage.free, "total": usage.total})
+    return drives
+
+
+def mac_drives() -> list[dict]:
+    """USB sticks and memory cards mounted under /Volumes (not the Mac's own
+    disk, network drives or opened .dmg files)."""
+    vols = Path("/Volumes")
+    if not vols.is_dir():
+        return []
+    root_dev = os.stat("/").st_dev
+    drives = []
+    for v in sorted(vols.iterdir()):
+        try:
+            if v.name.startswith(".") or not v.is_dir() or os.stat(v).st_dev == root_dev:
+                continue
+            r = subprocess.run(["diskutil", "info", "-plist", str(v)], capture_output=True, timeout=5)  # noqa: S607
+            info = plistlib.loads(r.stdout) if r.returncode == 0 else {}
+        except (OSError, subprocess.SubprocessError, plistlib.InvalidFileException, ValueError):
+            continue
+        external = info.get("RemovableMediaOrExternalDevice") or info.get("Ejectable") or not info.get("Internal", True)
+        virtual = info.get("VirtualOrPhysical") == "Virtual" or "Image" in str(info.get("BusProtocol", ""))
+        if not info or not external or virtual or info.get("WritableVolume") is False:
+            continue
+        try:
+            usage = shutil.disk_usage(v)
+        except OSError:
+            continue
+        fs = str(info.get("FilesystemName") or info.get("FilesystemType") or "")
+        fs = "FAT32" if "FAT32" in fs.upper() else "exFAT" if "EXFAT" in fs.upper() else fs
+        drives.append({"root": str(v), "label": v.name, "fs": fs, "free": usage.free, "total": usage.total})
     return drives
 
 
@@ -919,7 +956,7 @@ def state():
                    playlists=playlists_list(), history=len(HISTORY.data),
                    ytdlp=YTDLP_VERSIONS.get("yt-dlp") or yt_dlp.version.__version__,
                    update_ready=UPDATE_STATUS.get("ready", ""),
-                   app_version=APP_VERSION, app_update=selfupdate.STATE)
+                   app_version=APP_VERSION, app_update=selfupdate.STATE, window=bool(WINDOW))
 
 
 @app.post("/api/app-update")
@@ -1170,6 +1207,10 @@ def open_folder():
         target = base
     if os.name == "nt":
         os.startfile(target)  # noqa: S606
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", str(target)])  # noqa: S603, S607
+    else:
+        subprocess.Popen(["xdg-open", str(target)])  # noqa: S603, S607
     return jsonify(ok=True)
 
 
@@ -1215,7 +1256,7 @@ def cover(rel: str):
 
 @app.post("/api/delete")
 def delete_song():
-    """Move one song to the Recycle Bin (it can be restored from there)."""
+    """Move one song to the Recycle Bin / Trash (it can be restored from there)."""
     rel = str((request.get_json(force=True) or {}).get("path", ""))
     target = song_path(rel)
     if not target:
@@ -1282,8 +1323,8 @@ def start_server() -> None:
 
 
 def open_window(url: str) -> bool:
-    """Show the app in its own window (Microsoft Edge WebView2, part of
-    Windows 10/11). Returns False if that isn't possible."""
+    """Show the app in its own window (Microsoft Edge WebView2 on Windows,
+    WebKit on Mac). Returns False if that isn't possible."""
     try:
         import webview
     except ImportError:
@@ -1309,7 +1350,75 @@ def open_window(url: str) -> bool:
     return True
 
 
+def self_test(report: str | None) -> int:
+    """Check that the packaged app has everything it needs: run by the GitHub
+    build on Windows and Mac before a version is published.
+    Usage: Tragoudakia --selftest result.json   (exit code 0 = all good)"""
+    from mutagen.mp3 import MP3
+    results: dict[str, str] = {}
+    tmp = WORK_DIR / "selftest"
+    shutil.rmtree(tmp, ignore_errors=True)
+    tmp.mkdir(parents=True)
+
+    def check(name, fn):
+        try:
+            results[name] = str(fn() or "ok")
+        except Exception as e:  # noqa: BLE001
+            results[name] = f"FAIL: {e!r}"
+
+    def tool_version(exe):
+        r = subprocess.run([exe, "--version"] if "deno" in str(exe) else [exe, "-version"],
+                           capture_output=True, text=True, timeout=60)
+        assert r.returncode == 0, r.stderr[-300:]
+        return r.stdout.splitlines()[0]
+
+    def song():
+        # 1 s of silence + 3 s of a quiet tone + 1 s of silence: the MP3 should
+        # come out about 3.7 s long (silence cut) and loud (volume levelled).
+        wav, mp3 = tmp / "tone.wav", tmp / "Δοκιμή.mp3"
+        run_ffmpeg(["-f", "lavfi", "-i", "sine=frequency=440:duration=3,volume=-25dB,adelay=1000,apad=pad_dur=1",
+                    "-ac", "2", str(wav)])
+        encode_mp3(wav, mp3, read_opts({}), duration=5)
+        run_ffmpeg(["-f", "lavfi", "-i", "color=c=orange:s=1280x720", "-frames:v", "1", str(tmp / "thumb.png")])
+        cover = make_cover(tmp / "thumb.png", tmp)
+        assert cover, "no cover"
+        tag_mp3(mp3, "Τραγουδάκι δοκιμής", "Καλλιτέχνης", "Άλμπουμ", 1, 2, cover)
+        tags, length = ID3(mp3), MP3(mp3).info.length
+        assert str(tags["TIT2"]) == "Τραγουδάκι δοκιμής", tags["TIT2"]
+        assert 3.2 < length < 4.2, f"length {length:.2f}"  # 3 s + the 0.7 s kept on purpose
+        levels = analyse(["-i", str(mp3)], [], False, True, length)
+        assert -13.5 < levels["lufs"] < -9, levels
+        return f"{length:.2f} s, {levels['lufs']:.1f} LUFS"
+
+    def window():
+        import webview  # noqa: F401
+        if sys.platform == "darwin":
+            import webview.platforms.cocoa  # noqa: F401
+        elif os.name == "nt":
+            import webview.platforms.edgechromium  # noqa: F401
+
+    check("ffmpeg", lambda: tool_version(FFMPEG))
+    check("deno", lambda: tool_version(shutil.which("deno") or "deno"))
+    check("yt-dlp", lambda: (__import__("yt_dlp_ejs"), yt_dlp.version.__version__)[1])
+    check("song", song)
+    check("send2trash", lambda: __import__("send2trash") and "ok")
+    check("window", window)
+    check("usb", lambda: f"{len(removable_drives())} drive(s)")
+    check("data", lambda: str(DATA_DIR))
+    shutil.rmtree(tmp, ignore_errors=True)
+    ok = not any(v.startswith("FAIL") for v in results.values())
+    text = json.dumps({"version": APP_VERSION, "ok": ok, **results}, ensure_ascii=False, indent=2)
+    if report:
+        Path(report).write_text(text, encoding="utf-8")
+    elif sys.stdout:
+        print(text, flush=True)
+    return 0 if ok else 1
+
+
 def main() -> None:
+    if "--selftest" in sys.argv:
+        i = sys.argv.index("--selftest")
+        os._exit(self_test(sys.argv[i + 1] if len(sys.argv) > i + 1 else None))
     url = f"http://{HOST}:{PORT}/"
     use_browser = "--browser" in sys.argv or "--no-browser" in sys.argv
     if "--after-update" in sys.argv:

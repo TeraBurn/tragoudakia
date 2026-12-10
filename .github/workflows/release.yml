@@ -1,18 +1,39 @@
-# Builds Tragoudakia.exe and publishes it as a GitHub release whenever a
-# version tag is pushed (e.g. v1.1.0). The apps already out there see the new
-# release and offer an "Update" button.
-name: Release
+# Builds Tragoudakia for Windows and Mac, tests each build, and - when a version
+# tag such as v1.2.0 is pushed - publishes them as a GitHub release. The apps
+# people already have then see the new release and offer an "Update" button.
+# Pushes to main only build and test (to catch problems before a release).
+name: Build & release
 
 on:
   push:
+    branches: [main]
     tags: ["v*"]
+    paths-ignore: ["**.md", "docs/**"]   # not applied to tags
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  windows:
-    runs-on: windows-latest
+  build:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            asset: Tragoudakia.exe
+          - name: Mac (Apple Silicon)
+            os: macos-15
+            asset: Tragoudakia-mac-AppleSilicon.zip
+          - name: Mac (Intel)
+            os: macos-15-intel
+            asset: Tragoudakia-mac-Intel.zip
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
 
@@ -21,7 +42,7 @@ jobs:
           python-version: "3.14"
 
       - name: Check that version.py matches the tag
-        shell: bash
+        if: startsWith(github.ref, 'refs/tags/v')
         run: |
           v=$(python -c "import version; print(version.APP_VERSION)")
           if [ "v$v" != "$GITHUB_REF_NAME" ]; then
@@ -31,13 +52,69 @@ jobs:
       - name: Install
         run: pip install -r requirements-build.txt
 
-      - name: Build Tragoudakia.exe
+      - name: Build
         run: pyinstaller --noconfirm Tragoudakia.spec
 
+      - name: Where the app is
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            echo "APP=dist/Tragoudakia.app/Contents/MacOS/Tragoudakia" >> "$GITHUB_ENV"
+          else
+            echo "APP=dist/Tragoudakia.exe" >> "$GITHUB_ENV"
+          fi
+
+      - name: Self-test (sound, tags, ffmpeg, deno, yt-dlp)
+        run: |
+          ok=0; "$APP" --selftest selftest.json || ok=$?
+          cat selftest.json
+          exit $ok
+
+      - name: Start the app and check its window
+        run: |
+          "$APP" > app.log 2>&1 &
+          for i in $(seq 90); do
+            s=$(curl -s -m 2 http://127.0.0.1:8765/api/state) && [ -n "$s" ] && break
+            sleep 1
+          done
+          sleep 8
+          echo "$s" | python -c "import json,sys; d=json.load(sys.stdin); print('version', d['app_version'], '| own window:', d['window'])"
+          if [ "$RUNNER_OS" = macOS ]; then
+            cat app.log
+            echo "$s" | python -c "import json,sys; assert json.load(sys.stdin)['window'], 'no window'"
+            grep -q "GET /api/drives" app.log || { echo "the page did not load in the window"; exit 1; }
+            pkill -f Tragoudakia.app || true
+          else
+            taskkill //IM Tragoudakia.exe //F || true
+          fi
+
+      - name: Package (Mac)
+        if: runner.os == 'macOS'
+        run: ditto -c -k --keepParent dist/Tragoudakia.app "dist/${{ matrix.asset }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+
       - name: Publish the release
-        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/Tragoudakia.exe \
-            --title "Τραγουδάκια $GITHUB_REF_NAME" --generate-notes
+          ls -l assets
+          gh release create "$GITHUB_REF_NAME" assets/* \
+            --title "Τραγουδάκια $GITHUB_REF_NAME" \
+            --notes-file .github/release-notes.md --generate-notes

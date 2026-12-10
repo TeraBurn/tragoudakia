@@ -23,4 +23,8 @@ d.polygon([(410, 300), (795, 240), (795, 330), (410, 390)], fill=W)
 out = Path(__file__).resolve().parent.parent / "icon.ico"
 img.save(out, sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
 img.resize((256, 256), Image.LANCZOS).save(out.with_suffix(".png"))
+# Mac: icons there leave a margin around the artwork (about 82% of the canvas).
+mac = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0))
+mac.paste(img.resize((840, 840), Image.LANCZOS), (92, 92))
+mac.save(out.with_suffix(".icns"))
 print(out)

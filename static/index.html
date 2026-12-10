@@ -317,6 +317,9 @@ const songs = {
   el: n => n === 1 ? "1 τραγούδι" : `${n} τραγούδια`,
   en: n => n === 1 ? "1 song" : `${n} songs`,
 };
+const MAC = /Mac/.test(navigator.platform || navigator.userAgent);
+// Windows drives are "E:\" (shown with their label); Mac sticks are /Volumes/<label>.
+const driveName = d => d.root.startsWith("/") ? d.label : `${d.root} ${d.label}`;
 const I18N = {
   el: {
     app_name: "Τραγουδάκια",
@@ -354,9 +357,12 @@ const I18N = {
     usb_none: "Δεν βρέθηκε USB στικάκι – βάλε ένα", usb_free: a => `${a.gb} GB ελεύθερα`,
     copy_usb: "Αντιγραφή όλων στο USB", ask_copy: a => `Να αντιγραφούν όλα τα τραγούδια στο USB ${a.r};`, yes_copy: "Αντιγραφή",
     copying: a => `Αντιγραφή ${a.d} / ${a.t}…`,
-    copy_done: a => `✓ Έτοιμο! Αντιγράφηκαν ${a.c}, ${a.s} υπήρχαν ήδη. Πάτα «Εξαγωγή» στα Windows πριν βγάλεις το στικάκι.`,
+    copy_done: a => `✓ Έτοιμο! Αντιγράφηκαν ${a.c}, ${a.s} υπήρχαν ήδη. ` + (MAC
+      ? "Πάτα ⏏ δίπλα στο στικάκι στο Finder πριν το βγάλεις."
+      : "Πάτα «Εξαγωγή» στα Windows πριν βγάλεις το στικάκι."),
     listen: "Άκουσε", del: "Διαγραφή", prev: "Προηγούμενο", next: "Επόμενο",
-    ask_delete: a => `Να πάει το «${a.n}» στον Κάδο Ανακύκλωσης;`, deleted: "Πήγε στον Κάδο Ανακύκλωσης.",
+    ask_delete: a => `Να πάει το «${a.n}» στον ${MAC ? "Κάδο" : "Κάδο Ανακύκλωσης"};`,
+    deleted: MAC ? "Πήγε στον Κάδο." : "Πήγε στον Κάδο Ανακύκλωσης.",
     step1: "Γράψε ή επικόλλησε", step2: "Πάτα «Πάρε τα MP3»", step3: "Αντέγραψε στο USB",
     all_done: a => `Έτοιμα! ${songs.el(a.n)} στον υπολογιστή σου.`,
     upd_text: a => `Νέα έκδοση ${a.v} διαθέσιμη (έχεις την ${a.cur}).`,
@@ -441,9 +447,12 @@ const I18N = {
     usb_none: "No USB stick found – plug one in", usb_free: a => `${a.gb} GB free`,
     copy_usb: "Copy all songs to USB", ask_copy: a => `Copy all your songs to the USB stick ${a.r}?`, yes_copy: "Copy",
     copying: a => `Copying ${a.d} / ${a.t}…`,
-    copy_done: a => `✓ Done! ${a.c} copied, ${a.s} were already there. Use “Eject” in Windows before you pull the stick out.`,
+    copy_done: a => `✓ Done! ${a.c} copied, ${a.s} were already there. ` + (MAC
+      ? "Press ⏏ next to the stick in Finder before you pull it out."
+      : "Use “Eject” in Windows before you pull the stick out."),
     listen: "Listen", del: "Delete", prev: "Previous", next: "Next",
-    ask_delete: a => `Move “${a.n}” to the Recycle Bin?`, deleted: "Moved to the Recycle Bin.",
+    ask_delete: a => `Move “${a.n}” to the ${MAC ? "Trash" : "Recycle Bin"}?`,
+    deleted: MAC ? "Moved to the Trash." : "Moved to the Recycle Bin.",
     step1: "Type or paste", step2: "Press “Get MP3s”", step3: "Copy to USB",
     all_done: a => `All done! ${songs.en(a.n)} on your computer.`,
     upd_text: a => `New version ${a.v} is available (you have ${a.cur}).`,
@@ -761,7 +770,7 @@ $("playlists").addEventListener("click", async e => {
 $("updateAll").onclick = async () => { await api("/api/playlists/update", opts()); poll(); };
 
 // ---- USB
-let drivesKey = "";
+let drivesKey = "", DRIVES = [];
 function renderCopy(c) {
   const el = $("usbStatus");
   if (c.running) el.innerHTML = `${esc(t("copying", { d: c.done, t: c.total }))} <span class="hint">${esc(c.current)}</span>`;
@@ -772,11 +781,12 @@ function renderCopy(c) {
 async function loadDrives() {
   try {
     const { drives } = await api("/api/drives");
+    DRIVES = drives;
     const key = lang + JSON.stringify(drives.map(d => [d.root, d.label, Math.round(d.free / 1e8)]));
     if (key === drivesKey) return; drivesKey = key;
     const sel = $("drives"), keep = sel.value;
     sel.innerHTML = drives.length
-      ? drives.map(d => `<option value="${esc(d.root)}">${esc(d.root)} ${esc(d.label)} – ${esc(t("usb_free", { gb: (d.free / 1e9).toFixed(1) }))} (${esc(d.fs)})</option>`).join("")
+      ? drives.map(d => `<option value="${esc(d.root)}">${esc(driveName(d))} – ${esc(t("usb_free", { gb: (d.free / 1e9).toFixed(1) }))} (${esc(d.fs)})</option>`).join("")
       : `<option value="">${esc(t("usb_none"))}</option>`;
     if (drives.some(d => d.root === keep)) sel.value = keep;
     $("copyUsb").disabled = !drives.length || (S && S.copy.running);
@@ -785,7 +795,8 @@ async function loadDrives() {
 setInterval(loadDrives, 4000);  // notices a stick as soon as it is plugged in
 $("copyUsb").onclick = async () => {
   const root = $("drives").value; if (!root) return;
-  if (!await ask(t("ask_copy", { r: root }), t("yes_copy"))) return;
+  const d = (DRIVES || []).find(x => x.root === root);
+  if (!await ask(t("ask_copy", { r: d ? driveName(d) : root }), t("yes_copy"))) return;
   try { await api("/api/usb-copy", { root }); poll(); } catch (e) { toast(e.message, "bad"); }
 };
 
