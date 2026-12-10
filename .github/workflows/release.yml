@@ -111,6 +111,7 @@ jobs:
               "browser_download_url": f"http://127.0.0.1:8799/{name}"}]}, open("upd/srv/release.json", "w"))
           PY
           python -m http.server 8799 --bind 127.0.0.1 --directory upd/srv > /dev/null 2>&1 &
+          for i in $(seq 20); do curl -s -m 1 http://127.0.0.1:8799/release.json > /dev/null && break; sleep 1; done
           TRAGOUDAKIA_RELEASES_API=http://127.0.0.1:8799/release.json upd/Tragoudakia.app/Contents/MacOS/Tragoudakia > upd.log 2>&1 &
           for i in $(seq 60); do
             curl -s -m 2 http://127.0.0.1:8765/api/state | grep -q '"can_install":true' && break; sleep 1

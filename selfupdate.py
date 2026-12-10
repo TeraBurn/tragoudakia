@@ -79,26 +79,32 @@ def _can_install() -> bool:
     return bool(path and "/AppTranslocation/" not in str(path) and os.access(path.parent, os.W_OK))
 
 
-def check() -> None:
-    """Ask GitHub once whether there is a newer version (in the background)."""
-    def run():
-        try:
-            # TRAGOUDAKIA_RELEASES_API lets a test point the app at a pretend release.
-            api = os.environ.get("TRAGOUDAKIA_RELEASES_API") or f"https://api.github.com/repos/{REPO}/releases/latest"
-            req = urllib.request.Request(api,
-                                         headers={"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json"})
-            with urllib.request.urlopen(req, timeout=20) as r:  # noqa: S310 (fixed https URL)
-                rel = json.load(r)
-        except Exception:  # noqa: BLE001  (offline, or no releases yet)
-            return
-        latest = (rel.get("tag_name") or "").lstrip("vV")
-        if not latest or _key(latest) <= _key(APP_VERSION):
-            return
+def _check_once() -> bool:
+    """Ask GitHub whether there is a newer version. False if GitHub couldn't be reached."""
+    try:
+        # TRAGOUDAKIA_RELEASES_API lets a test point the app at a pretend release.
+        api = os.environ.get("TRAGOUDAKIA_RELEASES_API") or f"https://api.github.com/repos/{REPO}/releases/latest"
+        req = urllib.request.Request(api, headers={"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json"})
+        with urllib.request.urlopen(req, timeout=20) as r:  # noqa: S310 (fixed https URL)
+            rel = json.load(r)
+    except Exception:  # noqa: BLE001  (offline, or no releases yet)
+        return False
+    latest = (rel.get("tag_name") or "").lstrip("vV")
+    if latest and _key(latest) > _key(APP_VERSION) and STATE["status"] in ("", "available"):
         asset = _asset_for_this_computer(rel.get("assets") or [])
         _asset.clear()
         _asset.update(asset or {})
         STATE.update(latest=latest, page=rel.get("html_url") or STATE["page"], status="available",
                      can_install=bool(asset) and _can_install())
+    return True
+
+
+def check() -> None:
+    """Look for a newer version now, and again every 12 hours while the app is
+    open (every 5 minutes while offline)."""
+    def run():
+        while True:
+            time.sleep(12 * 3600 if _check_once() else 300)
     threading.Thread(target=run, daemon=True).start()
 
 
