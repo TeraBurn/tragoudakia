@@ -4,20 +4,31 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Τραγουδάκια</title>
+<script>
+// Light or dark and the size of the letters, set before anything is drawn.
+const UI_DEFAULTS = { theme: "auto", size: "m", auto_check: false, usb_ask: false };
+const UI = { ...UI_DEFAULTS, ...JSON.parse(localStorage.getItem("ui") || "{}") };
+const prefersDark = matchMedia("(prefers-color-scheme: dark)");
+function applyLook() {
+  const dark = UI.theme === "dark" || (UI.theme === "auto" && prefersDark.matches);
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  document.documentElement.style.fontSize = { m: "", l: "115%", xl: "130%" }[UI.size] || "";
+}
+prefersDark.addEventListener("change", applyLook);
+applyLook();
+</script>
 <style>
   :root {
     --bg: #f3f5fa; --card: #fff; --text: #1c2233; --muted: #6b7387; --line: #e4e8f1; --soft: #f7f8fc;
     --accent: #ff4d5e; --accent-dark: #e23648; --orange: #ff8a3d; --blue: #3a7bfd; --green: #1fae6b;
     --radius: 14px; --shadow: 0 1px 2px rgba(20,30,60,.05), 0 4px 14px rgba(20,30,60,.05);
   }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #111319; --card: #1b1e28; --text: #eef0f6; --muted: #9aa1b4; --line: #2b2f3e; --soft: #222634;
-            --shadow: none; }
-  }
+  :root[data-theme=dark] { --bg: #111319; --card: #1b1e28; --text: #eef0f6; --muted: #9aa1b4; --line: #2b2f3e; --soft: #222634;
+    --shadow: none; color-scheme: dark; }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
   body { margin: 0; font-family: "Segoe UI", system-ui, -apple-system, "Noto Sans", Arial, sans-serif;
-         background: var(--bg); color: var(--text); font-size: 15px; padding-bottom: 70px; }
+         background: var(--bg); color: var(--text); font-size: .9375rem; padding-bottom: 70px; }
   button, input, select, textarea { font: inherit; color: inherit; }
   /* header */
   header { background: linear-gradient(120deg, var(--accent), var(--orange)); color: #fff; }
@@ -34,6 +45,7 @@
   .lang button.on { background: #fff; color: var(--accent-dark); opacity: 1; }
   .hbtn { background: rgba(255,255,255,.2); color: #fff; border: none; border-radius: 20px; padding: 5px 12px;
           cursor: pointer; font-weight: 600; font-size: .85rem; }
+  @media (max-width: 480px) { .hbtn span { display: none; } }
   .hbtn:hover { background: rgba(255,255,255,.3); }
   .wrap { max-width: 980px; margin: 0 auto; }
   main { padding: 12px 16px 20px; display: grid; gap: 12px; }
@@ -57,7 +69,7 @@
   /* update banner */
   .banner { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: #e9f7ef; color: #11613b;
             border: 1px solid #bfe8d1; border-radius: var(--radius); padding: 9px 14px; font-size: .9rem; }
-  @media (prefers-color-scheme: dark) { .banner { background: #173226; color: #9be3bd; border-color: #24533c; } }
+  :root[data-theme=dark] .banner { background: #173226; color: #9be3bd; border-color: #24533c; }
   /* the smart box */
   .box { display: flex; gap: 8px; align-items: flex-start; }
   .box textarea { flex: 1; resize: none; min-height: 44px; max-height: 180px; padding: 10px 12px; font-size: 1rem;
@@ -135,17 +147,58 @@
   #nowName { font-weight: 600; font-size: .88rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #nowSeek { width: 100%; accent-color: var(--accent); margin: 2px 0 0; height: 14px; }
   #nowTime { font-size: .74rem; color: var(--muted); white-space: nowrap; }
+  #film { width: min(960px, 96vw); }
+  #film video { display: block; width: 100%; max-height: 72vh; background: #000; }
+  #film .dlg-head h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 10px; }
+  .under label.on select { border-color: var(--accent); }
   /* dialogs */
-  dialog { border: 1px solid var(--line); border-radius: 16px; padding: 0; width: min(680px, 94vw); background: var(--card); color: var(--text); box-shadow: 0 20px 60px rgba(0,0,0,.35); }
+  dialog { border: 1px solid var(--line); border-radius: 16px; padding: 0; width: min(760px, 94vw); background: var(--card); color: var(--text); box-shadow: 0 20px 60px rgba(0,0,0,.35); }
   dialog::backdrop { background: rgba(10,12,20,.45); }
   .dlg-head { display: flex; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); }
   .dlg-head h2 { margin: 0; font-size: 1.05rem; flex: 1; }
   .dlg-body { padding: 8px 16px 16px; max-height: 75vh; overflow-y: auto; }
-  .set-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 20px; }
-  @media (max-width: 560px) { .set-grid { grid-template-columns: 1fr; } }
-  .dlg-body h3 { margin: 12px 0 4px; font-size: .74rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); grid-column: 1 / -1; }
-  .set-grid label { display: flex; gap: 7px; align-items: center; cursor: pointer; font-size: .9rem; padding: 3px 0; }
-  .set-grid input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); flex: none; }
+  .set-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 24px; align-items: start; }
+  @media (max-width: 620px) { .set-grid { grid-template-columns: 1fr; } }
+  .dlg-body h3 { margin: 16px 0 4px; padding-bottom: 4px; border-bottom: 1px solid var(--line); font-size: .95rem; grid-column: 1 / -1; }
+  .set-grid h3:first-child { margin-top: 4px; }
+  .opt { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; cursor: pointer; font-size: .9rem; }
+  .opt .what { flex: 1; min-width: 0; font-weight: 600; line-height: 1.3; }
+  .opt small { display: block; font-weight: 400; font-size: .78rem; color: var(--muted); margin-top: 1px; }
+  .opt select { max-width: 190px; padding: 4px 8px; }
+  .opt input[type=checkbox] { appearance: none; width: 36px; height: 20px; border-radius: 20px; background: var(--line); flex: none; margin: 1px 0 0;
+    position: relative; cursor: pointer; transition: background .15s; box-shadow: inset 0 0 0 1px rgba(120,130,150,.35); }
+  .opt input[type=checkbox]::after { content: ""; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%;
+    background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.35); transition: transform .15s; }
+  .opt input[type=checkbox]:checked { background: var(--green); box-shadow: none; }
+  .opt input[type=checkbox]:checked::after { transform: translateX(16px); }
+  .opt input[type=checkbox]:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  /* ready-made collections */
+  .packs { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .packs .lead { color: var(--muted); font-size: .85rem; margin-right: 2px; }
+  .seg { display: inline-flex; background: var(--soft); border: 1px solid var(--line); border-radius: 20px; padding: 2px; margin-right: 4px; }
+  .seg button { background: none; padding: 2px 10px; border-radius: 20px; font-size: .8rem; color: var(--muted); }
+  .seg button.on { background: var(--blue); color: #fff; }
+  .pill { background: var(--soft); border: 1px solid var(--line); border-radius: 20px; padding: 4px 11px; font-size: .85rem; }
+  .pill.on { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .pills { display: flex; gap: 6px; flex-wrap: wrap; }
+  /* lists of songs inside dialogs */
+  .list { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .line { display: flex; gap: 9px; align-items: center; padding: 5px 10px; border-top: 1px solid var(--line); font-size: .88rem; }
+  .line:first-child { border-top: none; }
+  .line .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .line .no { color: var(--muted); font-size: .78rem; width: 1.8em; text-align: right; flex: none; }
+  .line .d { color: var(--muted); font-size: .78rem; white-space: nowrap; }
+  .line .have { color: var(--green); font-size: .76rem; white-space: nowrap; }
+  .line button.icon { width: 24px; height: 24px; background: none; color: var(--muted); }
+  .line button.icon:hover { background: var(--line); color: var(--text); }
+  label.line { cursor: pointer; }
+  .line input { width: 17px; height: 17px; accent-color: var(--accent); flex: none; }
+  .q { font-weight: 600; font-size: .88rem; margin: 10px 0 5px; }
+  .dlg-foot { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 16px; border-top: 1px solid var(--line); }
+  #trip .dlg-body, #pack .dlg-body { max-height: 66vh; }
+  .sum { font-weight: 700; margin: 12px 0 6px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .note { background: #fff6e0; color: #7a5200; border-radius: 9px; padding: 7px 11px; font-size: .84rem; margin: 6px 0; }
+  :root[data-theme=dark] .note { background: #3a2f14; color: #ffd98a; }
   .path { font-family: Consolas, monospace; font-size: .82rem; color: var(--muted); word-break: break-all; flex: 1; min-width: 160px; }
   .dlg-body details { font-size: .87rem; margin-top: 12px; }
   .dlg-body details summary { cursor: pointer; font-weight: 600; }
@@ -191,6 +244,21 @@
       <button class="primary" id="go"></button>
     </div>
     <div class="row under">
+      <label id="formatLabel"><span data-i="format"></span>
+        <select id="format">
+          <option value="mp3" data-i="fmt_mp3" selected></option>
+          <option value="mp4" data-i="fmt_mp4"></option>
+        </select></label>
+      <label id="heightLabel" data-i-title="height_tip" hidden><span data-i="height"></span>
+        <select id="height">
+          <option value="0" data-i="height_0"></option>
+          <option value="4320" data-i="height_4320"></option>
+          <option value="2160" data-i="height_2160"></option>
+          <option value="1440" data-i="height_1440"></option>
+          <option value="1080" data-i="height_1080" selected></option>
+          <option value="720" data-i="height_720"></option>
+          <option value="480" data-i="height_480"></option>
+        </select></label>
       <label data-i-title="vol_tip"><span data-i="sound"></span>
         <select id="volume">
           <option value="even" data-i="vol_even" selected></option>
@@ -204,7 +272,9 @@
       <span class="spacer"></span>
       <span class="hint" id="boxHint" style="margin:0"></span>
     </div>
+    <p class="hint" id="videoHint" hidden></p>
     <div class="results" id="results"></div>
+    <div class="packs" id="packs"></div>
   </section>
 
   <!-- Downloads: only when there are some -->
@@ -233,6 +303,8 @@
         <span data-i-title="usb_tip">🚗 USB</span>
         <select id="drives"></select>
         <button class="small blue" id="copyUsb" data-i="copy_usb"></button>
+        <label class="hint" id="usbVideosLabel" style="margin:0" data-i-title="usb_videos_tip" hidden><input type="checkbox" id="usbVideos"> <span data-i="usb_videos"></span></label>
+        <button class="small primary" id="openTrip" data-i="trip_btn" data-i-title="trip_tip"></button>
       </div>
       <div id="usbStatus"></div>
     </div>
@@ -258,27 +330,32 @@
   <div class="dlg-head"><h2>⚙ <span data-i="settings"></span></h2><button class="small" id="closeSettings" data-i="close"></button></div>
   <div class="dlg-body">
     <div class="set-grid">
-      <h3 data-i="s_songs"></h3>
-      <label data-i-title="trim_tip"><input type="checkbox" id="trim_silence" checked> <span data-i="trim"></span></label>
-      <label data-i-title="talk_tip"><input type="checkbox" id="cut_talking" checked> <span data-i="talk"></span></label>
-      <label data-i-title="tidy_tip"><input type="checkbox" id="clean_titles" checked> <span data-i="tidy"></span></label>
-      <label data-i-title="split_tip"><input type="checkbox" id="split_chapters" checked> <span data-i="split"></span></label>
-      <label data-i-title="skip_tip"><input type="checkbox" id="skip_done" checked> <span data-i="skip"></span></label>
-      <label data-i-title="whole_tip"><input type="checkbox" id="whole_playlist"> <span data-i="whole"></span></label>
+      <h3>🚗 <span data-i="s_radio"></span></h3>
+      <label class="opt"><span class="what"><span data-i="radio"></span><small data-i="radio_tip"></small></span><select id="radio"><option value="modern" data-i="radio_modern" selected></option><option value="greek" data-i="radio_greek"></option><option value="old" data-i="radio_old"></option><option value="own" data-i="radio_own"></option></select></label>
+      <label class="opt"><span class="what"><span data-i="quality"></span><small data-i="quality_tip"></small></span><select id="quality"><option value="128" data-i="q128"></option><option value="192" data-i="q192" selected></option><option value="320" data-i="q320"></option></select></label>
+      <label class="opt"><span class="what"><span data-i="cover"></span><small data-i="cover_tip"></small></span><input type="checkbox" id="cover" checked></label>
+      <label class="opt"><span class="what"><span data-i="greeklish"></span><small data-i="greeklish_tip"></small></span><input type="checkbox" id="greeklish"></label>
 
-      <h3 data-i="s_radio"></h3>
-      <label data-i-title="cover_tip"><input type="checkbox" id="cover" checked> <span data-i="cover"></span></label>
-      <label data-i-title="greeklish_tip"><input type="checkbox" id="greeklish"> <span data-i="greeklish"></span></label>
-      <label><span data-i="quality"></span>
-        <select id="quality">
-          <option value="128" data-i="q128"></option>
-          <option value="192" data-i="q192" selected></option>
-          <option value="320" data-i="q320"></option>
-        </select></label>
-      <label data-i-title="parallel_tip"><span data-i="parallel"></span>
-        <select id="parallel"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
+      <h3>🎵 <span data-i="s_songs"></span></h3>
+      <label class="opt"><span class="what"><span data-i="trim"></span><small data-i="trim_tip"></small></span><input type="checkbox" id="trim_silence" checked></label>
+      <label class="opt"><span class="what"><span data-i="talk"></span><small data-i="talk_tip"></small></span><input type="checkbox" id="cut_talking" checked></label>
+      <label class="opt"><span class="what"><span data-i="fade"></span><small data-i="fade_tip"></small></span><input type="checkbox" id="fade"></label>
+      <label class="opt"><span class="what"><span data-i="tidy"></span><small data-i="tidy_tip"></small></span><input type="checkbox" id="clean_titles" checked></label>
+      <label class="opt"><span class="what"><span data-i="split"></span><small data-i="split_tip"></small></span><input type="checkbox" id="split_chapters" checked></label>
+      <label class="opt"><span class="what"><span data-i="skip"></span><small data-i="skip_tip"></small></span><input type="checkbox" id="skip_done" checked></label>
+      <label class="opt"><span class="what"><span data-i="whole"></span><small data-i="whole_tip"></small></span><input type="checkbox" id="whole_playlist"></label>
+      <label class="opt"><span class="what"><span data-i="longest"></span><small data-i="longest_tip"></small></span><select id="max_minutes"><option value="0" data-i="longest_0" selected></option><option value="10" data-i="longest_10"></option><option value="20" data-i="longest_20"></option><option value="60" data-i="longest_60"></option></select></label>
+      <label class="opt"><span class="what"><span data-i="parallel"></span><small data-i="parallel_tip"></small></span><select id="parallel"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
 
-      <h3 data-i="s_where"></h3>
+      <h3>✨ <span data-i="s_auto"></span></h3>
+      <label class="opt"><span class="what"><span data-i="auto_check"></span><small data-i="auto_check_tip"></small></span><input type="checkbox" id="auto_check"></label>
+      <label class="opt"><span class="what"><span data-i="usb_ask"></span><small data-i="usb_ask_tip"></small></span><input type="checkbox" id="usb_ask"></label>
+
+      <h3>🎨 <span data-i="s_look"></span></h3>
+      <label class="opt"><span class="what"><span data-i="theme"></span><small data-i="theme_tip"></small></span><select id="theme"><option value="auto" data-i="theme_auto" selected></option><option value="light" data-i="theme_light"></option><option value="dark" data-i="theme_dark"></option></select></label>
+      <label class="opt"><span class="what"><span data-i="size"></span><small data-i="size_tip"></small></span><select id="size"><option value="m" data-i="size_m" selected></option><option value="l" data-i="size_l"></option><option value="xl" data-i="size_xl"></option></select></label>
+
+      <h3>📁 <span data-i="s_where"></span></h3>
       <div class="row" style="grid-column:1/-1">
         <span class="path" id="outdir">…</span>
         <button class="small" id="change" data-i="change_folder"></button>
@@ -293,11 +370,54 @@
       <summary data-i="help"></summary>
       <ul>
         <li data-i-html="help1"></li><li data-i-html="help2"></li><li data-i-html="help3"></li>
-        <li data-i-html="help4"></li><li data-i-html="help5"></li><li data-i-html="help6"></li>
+        <li data-i-html="help4"></li><li data-i-html="help5"></li><li data-i-html="help6"></li><li data-i-html="help7"></li>
       </ul>
     </details>
     <p class="hint" id="version"></p>
   </div>
+</dialog>
+
+<!-- A ready-made collection -->
+<dialog id="pack">
+  <div class="dlg-head"><h2 id="packName"></h2><button class="small" data-close data-i="close"></button></div>
+  <div class="dlg-body"><div class="row"><span class="hint" id="packHint"></span><span class="spacer"></span>
+      <button class="small" id="packAll"></button></div>
+    <div class="list" id="packSongs" style="margin-top:8px"></div></div>
+  <div class="dlg-foot"><span class="muted" id="packSum"></span><span class="spacer"></span>
+    <button class="primary" id="packGet"></button></div>
+</dialog>
+
+<!-- Make a trip -->
+<dialog id="trip">
+  <div class="dlg-head"><h2>🚗 <span data-i="trip_title"></span></h2><button class="small" data-close data-i="close"></button></div>
+  <div class="dlg-body">
+    <div class="q" data-i="trip_long"></div>
+    <div class="row"><div class="pills" id="tripTime"></div>
+      <label class="hint" style="margin:0"><span data-i="trip_or"></span>
+        <input type="text" inputmode="numeric" id="tripMinutes" style="width:58px;padding:3px 7px"> <span data-i="trip_minutes"></span></label></div>
+    <div class="q" data-i="trip_mood"></div><div class="pills" id="tripStyle"></div>
+    <div class="q" data-i="trip_from"></div><div class="pills" id="tripFolders"></div>
+    <div class="row" style="margin-top:12px"><button class="primary" id="tripMake"></button><span class="hint" id="tripStatus" style="margin:0"></span></div>
+    <div id="tripResult" hidden>
+      <div class="sum"><span id="tripSum"></span><span class="spacer"></span>
+        <button class="small" id="tripListen" data-i="trip_listen"></button></div>
+      <div class="note" id="tripNote" hidden></div>
+      <div class="list" id="tripSongs"></div>
+    </div>
+  </div>
+  <div class="dlg-foot" id="tripFoot" hidden>
+    <span>USB</span><select id="tripDrives" style="flex:1;min-width:150px;padding:4px 8px"></select>
+    <label class="row hint" style="margin:0"><span data-i="trip_name"></span><input type="text" id="tripName" style="width:110px;padding:4px 8px"></label>
+    <button class="blue small" id="tripCopy" data-i="trip_copy"></button>
+    <div id="tripCopyStatus" style="flex-basis:100%;font-size:.85rem"></div>
+  </div>
+</dialog>
+
+<!-- Watch a video -->
+<dialog id="film">
+  <div class="dlg-head"><h2 id="filmName"></h2><button class="small" id="filmOpen" data-i="film_open"></button><span style="width:6px"></span><button class="small" data-close data-i="close"></button></div>
+  <video id="filmVideo" controls playsinline></video>
+  <p class="note" id="filmNote" style="margin:10px 16px" data-i="film_cant" hidden></p>
 </dialog>
 
 <!-- Yes / no question -->
@@ -313,10 +433,23 @@
 // ===================================================================
 // Texts in both languages
 // ===================================================================
+const films = {
+  el: n => n === 1 ? "1 βίντεο" : `${n} βίντεο`,
+  en: n => n === 1 ? "1 video" : `${n} videos`,
+};
+// "3 τραγούδια · 1 βίντεο"
+const things = (music, video) => [music || !video ? songs[lang](music) : "", video ? films[lang](video) : ""].filter(Boolean).join(" · ");
 const songs = {
   el: n => n === 1 ? "1 τραγούδι" : `${n} τραγούδια`,
   en: n => n === 1 ? "1 song" : `${n} songs`,
 };
+// 5700 seconds -> "1 ώρα και 35 λεπτά"
+function span(sec) {
+  const m = Math.max(1, Math.round(sec / 60)), h = Math.floor(m / 60), r = m % 60;
+  const hs = lang === "el" ? (h === 1 ? "1 ώρα" : `${h} ώρες`) : (h === 1 ? "1 hour" : `${h} hours`);
+  const ms = lang === "el" ? (r === 1 ? "1 λεπτό" : `${r} λεπτά`) : (r === 1 ? "1 minute" : `${r} minutes`);
+  return !h ? ms : !r ? hs : `${hs} ${lang === "el" ? "και" : "and"} ${ms}`;
+}
 const MAC = /Mac/.test(navigator.platform || navigator.userAgent);
 // Windows drives are "E:\" (shown with their label); Mac sticks are /Volumes/<label>.
 const driveName = d => d.root.startsWith("/") ? d.label : `${d.root} ${d.label}`;
@@ -326,7 +459,20 @@ const I18N = {
     app_sub: "Τραγούδια από το YouTube σε MP3 για το αυτοκίνητο",
     settings: "Ρυθμίσεις", close: "Κλείσιμο", cancel: "Άκυρο", refresh: "Ανανέωση",
     box_ph: "Γράψε ένα τραγούδι για αναζήτηση, ή επικόλλησε συνδέσμους YouTube (ένας σε κάθε γραμμή)…",
-    btn_search: "🔎 Αναζήτηση", btn_get: "⬇ Πάρε τα MP3",
+    btn_search: "🔎 Αναζήτηση", btn_get: "⬇ Πάρε τα MP3", btn_get_video: "⬇ Πάρε τα βίντεο",
+    format: "Μορφή", fmt_mp3: "🎵 MP3 (μουσική)", fmt_mp4: "🎬 MP4 (βίντεο)",
+    height: "Ανάλυση", height_tip: "Αν το βίντεο δεν έχει αυτή την ανάλυση, κατεβαίνει στη μεγαλύτερη που έχει",
+    height_0: "Η μεγαλύτερη που έχει", height_4320: "8K (4320p)", height_2160: "4K (2160p)", height_1440: "2K (1440p)",
+    height_1080: "1080p (προτείνεται)", height_720: "720p", height_480: "480p (μικρά αρχεία)",
+    video_hint: "Αν το βίντεο δεν έχει αυτή την ανάλυση, κατεβαίνει στη μεγαλύτερη που έχει.",
+    video_hint_big: "Τα 2K, 4K και 8K είναι πολύ μεγάλα αρχεία και παίζουν σε καινούργιες τηλεοράσεις και υπολογιστές. Για παλιότερες συσκευές διάλεξε 1080p.",
+    film_open: "↗ Άνοιγμα στο πρόγραμμα βίντεο", film_cant: "Αυτό το βίντεο δεν παίζει εδώ μέσα. Πάτα «Άνοιγμα στο πρόγραμμα βίντεο» (αν δεν παίζει ούτε εκεί, βάλε το δωρεάν VLC).",
+    watch_here: "Δες το", usb_videos: "και τα βίντεο", usb_videos_tip: "Αντιγράφει στο στικάκι και τα βίντεο, όχι μόνο τα τραγούδια",
+    usb_big: a => `Το «${a.name}» είναι πάνω από 4 GB και δεν χωράει σε στικάκι FAT32. Τα υπόλοιπα αντιγράφηκαν.`,
+    done_video: a => (a.less ? `${a.q}, η μεγαλύτερη που έχει · ` : "") + a.file,
+    err_no_video: "Αυτός ο σύνδεσμος δεν έχει εικόνα. Διάλεξε MP3.",
+    err_space: a => `Δεν υπάρχει αρκετός χώρος στον δίσκο (χρειάζονται περίπου ${String(a.gb).replace(".", ",")} GB). Διάλεξε μικρότερη ανάλυση.`,
+    help7: "<b>Βίντεο:</b> στη <b>Μορφή</b> διάλεξε MP4. Κάθε φορά που ανοίγει η εφαρμογή, η μορφή γυρίζει μόνη της σε MP3.",
     hint_search: "Enter = αναζήτηση · Shift+Enter = νέα γραμμή (για πολλά τραγούδια μαζί)",
     hint_links: a => `${a.n === 1 ? "1 σύνδεσμος" : a.n + " σύνδεσμοι"} · Enter = κατέβασμα`,
     hint_names: a => `${a.n} τραγούδια · για το καθένα κατεβαίνει το πρώτο αποτέλεσμα`,
@@ -341,7 +487,7 @@ const I18N = {
                 : a.v >= 1e3 ? Math.round(a.v / 1e3) + " χιλ. προβολές" : a.v + " προβολές",
     downloads: "Λήψεις", ready_of: a => `${a.a} από ${a.b} έτοιμα`,
     stop_waiting: "Σταμάτα όσα περιμένουν", clear_finished: "Καθάρισε τα τελειωμένα",
-    st_queued: "Περιμένει", st_looking: "Αναζήτηση", st_downloading: "Κατέβασμα", st_converting: "Φτιάχνει MP3",
+    st_queued: "Περιμένει", st_looking: "Αναζήτηση", st_downloading: "Κατέβασμα", st_converting: "Φτιάχνει MP3", st_converting_video: "Φτιάχνει MP4",
     st_done: "Έτοιμο ✓", st_skipped: "Το έχεις ήδη", st_error: "Πρόβλημα", st_cancelled: "Ακυρώθηκε",
     retry: "Ξαναδοκίμασε", pl_uptodate: "Ενημερωμένη ✓",
     pl_ready: a => `${a.fin} / ${a.n} έτοιμα` + (a.err ? ` · ${a.err} με πρόβλημα` : ""),
@@ -364,7 +510,7 @@ const I18N = {
     ask_delete: a => `Να πάει το «${a.n}» στον ${MAC ? "Κάδο" : "Κάδο Ανακύκλωσης"};`,
     deleted: MAC ? "Πήγε στον Κάδο." : "Πήγε στον Κάδο Ανακύκλωσης.",
     step1: "Γράψε ή επικόλλησε", step2: "Πάτα «Πάρε τα MP3»", step3: "Αντέγραψε στο USB",
-    all_done: a => `Έτοιμα! ${songs.el(a.n)} στον υπολογιστή σου.`,
+    all_done: a => `Έτοιμα! ${things(a.n, a.v)} στον υπολογιστή σου.`,
     upd_text: a => `Νέα έκδοση ${a.v} διαθέσιμη (έχεις την ${a.cur}).`,
     upd_btn: "Ενημέρωση τώρα", upd_get: "Κατέβασέ τη",
     upd_downloading: a => `Κατεβαίνει η νέα έκδοση… ${a.p}%`, upd_restart: "Η εφαρμογή ξανανοίγει…",
@@ -391,6 +537,36 @@ const I18N = {
     help5: "Αν ξαφνικά σταματήσουν οι λήψεις, κλείσε και άνοιξε ξανά την εφαρμογή – ενημερώνεται μόνη της.",
     help6: "Βίντεο με περιορισμό ηλικίας και ιδιωτικά βίντεο δεν κατεβαίνουν.",
     version: a => `Τραγουδάκια ${a.app} · YouTube downloader ${a.yt}` + (a.upd ? ` · έτοιμη ενημέρωση ${a.upd}, μπαίνει στο επόμενο άνοιγμα` : ""),
+    packs: "Έτοιμες συλλογές:", packs_el: "Ελληνικά", packs_en: "Αγγλικά", packs_all: "Όλα", packs_lang: "Γλώσσα τραγουδιών", pack_hint: "Διάλεξε ποια θέλεις. Με το ▶ το βλέπεις πρώτα στο YouTube.",
+    pack_have: "✓ το έχεις", pack_all: "Όλα", pack_none: "Κανένα",
+    pack_sum: a => a.n ? `${songs.el(a.n)} · περίπου ${span(a.s)}` : "Δεν διάλεξες κανένα",
+    pack_get: a => `⬇ Κατέβασε ${a.video ? films.el(a.n) + " (MP4)" : songs.el(a.n)}`,
+    pack_started: a => `Κατεβαίνουν: ${a.video ? films.el(a.n) : songs.el(a.n)}`,
+    trip_btn: "🚗 Φτιάξε ταξίδι", trip_tip: "Διαλέγει τραγούδια που κρατάνε όσο η διαδρομή και τα βάζει στη σωστή σειρά",
+    trip_title: "Φτιάξε ταξίδι", trip_long: "Πόση ώρα είναι η διαδρομή;", trip_or: "ή", trip_minutes: "λεπτά",
+    trip_mood: "Τι διάθεση θέλεις;", trip_from: "Από ποιους φακέλους;", trip_listen: "▶ Άκουσέ το εδώ",
+    style_wind_down: "⚡→🌙 Ζωηρά στην αρχή, ήρεμα στο τέλος", style_lively: "⚡ Όλο κέφι", style_calm: "🌙 Ήρεμα", style_mix: "🔀 Ανακατεμένα",
+    trip_make: "Διάλεξε τραγούδια", trip_again: "🔀 Διάλεξε άλλα",
+    trip_listening: a => `Ακούω τα τραγούδια… ${a.d} / ${a.t}`,
+    trip_sum: a => `${songs.el(a.n)} · ${span(a.s)}`,
+    trip_short: a => `Στους φακέλους που διάλεξες ταιριάζουν μόνο ${span(a.have)} μουσική. Πρόσθεσε μια έτοιμη συλλογή για να γεμίσει η διαδρομή.`,
+    trip_up: "Πιο πάνω", trip_down: "Πιο κάτω", trip_remove: "Βγάλ' το από το ταξίδι",
+    trip_name: "Φάκελος", trip_default: "Ταξίδι", trip_copy: "Αντιγραφή στο στικάκι",
+    ask_trip: a => `Να μπει το ταξίδι στο USB ${a.r}, στον φάκελο «${a.f}»; Αν υπάρχει εκεί παλιότερο ταξίδι με το ίδιο όνομα, θα αντικατασταθεί.`,
+    err_trip_empty: "Δεν υπάρχουν τραγούδια. Κατέβασε πρώτα μερικά.",
+    too_long: a => `Παραλείφθηκε: κρατάει ${a.m} λεπτά (όριο ${a.max}, αλλάζει στις Ρυθμίσεις)`,
+    usb_found: a => `Βρέθηκε στικάκι (${a.r}). Να αντιγραφούν τα τραγούδια σου; Όσα υπάρχουν ήδη παραλείπονται.`,
+    s_auto: "Αυτόματα", s_look: "Εμφάνιση",
+    radio: "Το ραδιόφωνό μου", radio_tip: "Διάλεξε τι σου συμβαίνει και ρυθμίζονται όλα μόνα τους",
+    radio_modern: "Παίζει κανονικά", radio_greek: "Δείχνει ???? στα ελληνικά", radio_old: "Παλιό, κολλάει", radio_own: "Δικές μου ρυθμίσεις",
+    quality_tip: "Πιο πολλά kbps = μεγαλύτερα αρχεία",
+    fade: "Ομαλή αρχή & τέλος", fade_tip: "Κάθε τραγούδι μπαίνει και σβήνει απαλά",
+    longest: "Μεγαλύτερη διάρκεια", longest_tip: "Για να μην κατέβει κατά λάθος βίντεο 3 ωρών",
+    longest_0: "Χωρίς όριο", longest_10: "10 λεπτά", longest_20: "20 λεπτά", longest_60: "1 ώρα",
+    auto_check: "Νέα τραγούδια στις λίστες", auto_check_tip: "Κάθε φορά που ανοίγει η εφαρμογή, κατεβάζει ό,τι καινούργιο μπήκε στις λίστες σου",
+    usb_ask: "Μόλις βάλω στικάκι", usb_ask_tip: "Ρωτάει αν θέλεις να αντιγραφούν τα τραγούδια",
+    theme: "Χρώματα", theme_tip: "Φωτεινή ή σκούρα οθόνη", theme_auto: "Όπως ο υπολογιστής", theme_light: "Φωτεινά", theme_dark: "Σκούρα",
+    size: "Μέγεθος γραμμάτων", size_tip: "Για να διαβάζονται πιο εύκολα", size_m: "Κανονικά", size_l: "Μεγάλα", size_xl: "Πολύ μεγάλα",
     // messages from the app
     looking: "Αναζήτηση…", checking: "Έλεγχος για νέα τραγούδια…",
     pl_summary: a => [songs.el(a.songs), a.already && a.new ? `${a.new} νέα, ${a.already} τα έχεις ήδη` : "",
@@ -418,7 +594,20 @@ const I18N = {
     app_sub: "YouTube songs to MP3 for the car",
     settings: "Settings", close: "Close", cancel: "Cancel", refresh: "Refresh",
     box_ph: "Type a song to search, or paste YouTube links (one per line)…",
-    btn_search: "🔎 Search", btn_get: "⬇ Get MP3s",
+    btn_search: "🔎 Search", btn_get: "⬇ Get MP3s", btn_get_video: "⬇ Get videos",
+    format: "Format", fmt_mp3: "🎵 MP3 (music)", fmt_mp4: "🎬 MP4 (video)",
+    height: "Resolution", height_tip: "If the video doesn't have this resolution, you get the highest it has",
+    height_0: "The highest it has", height_4320: "8K (4320p)", height_2160: "4K (2160p)", height_1440: "2K (1440p)",
+    height_1080: "1080p (recommended)", height_720: "720p", height_480: "480p (small files)",
+    video_hint: "If the video doesn't have this resolution, you get the highest it has.",
+    video_hint_big: "2K, 4K and 8K are very big files that play on newer TVs and computers. For older devices choose 1080p.",
+    film_open: "↗ Open in the video player", film_cant: "This video can't play in here. Press “Open in the video player” (if it doesn't play there either, get the free VLC).",
+    watch_here: "Watch", usb_videos: "videos too", usb_videos_tip: "Copies the videos to the stick as well, not only the songs",
+    usb_big: a => `“${a.name}” is over 4 GB and doesn't fit on a FAT32 stick. Everything else was copied.`,
+    done_video: a => (a.less ? `${a.q}, the highest it has · ` : "") + a.file,
+    err_no_video: "This link has no picture. Choose MP3.",
+    err_space: a => `Not enough disk space (about ${a.gb} GB needed). Choose a lower resolution.`,
+    help7: "<b>Videos:</b> choose MP4 under <b>Format</b>. Each time the app opens, the format goes back to MP3.",
     hint_search: "Enter = search · Shift+Enter = new line (for several songs at once)",
     hint_links: a => `${a.n === 1 ? "1 link" : a.n + " links"} · Enter = download`,
     hint_names: a => `${a.n} songs · the first result of each is downloaded`,
@@ -431,7 +620,7 @@ const I18N = {
     views: a => a.v >= 1e9 ? (a.v / 1e9).toFixed(1) + "B views" : a.v >= 1e6 ? (a.v / 1e6).toFixed(1) + "M views" : a.v >= 1e3 ? Math.round(a.v / 1e3) + "K views" : a.v + " views",
     downloads: "Downloads", ready_of: a => `${a.a} of ${a.b} ready`,
     stop_waiting: "Stop waiting ones", clear_finished: "Clear finished",
-    st_queued: "Waiting", st_looking: "Looking up", st_downloading: "Downloading", st_converting: "Making MP3",
+    st_queued: "Waiting", st_looking: "Looking up", st_downloading: "Downloading", st_converting: "Making MP3", st_converting_video: "Making MP4",
     st_done: "Done ✓", st_skipped: "Already have it", st_error: "Problem", st_cancelled: "Cancelled",
     retry: "Try again", pl_uptodate: "Up to date ✓",
     pl_ready: a => `${a.fin} / ${a.n} ready` + (a.err ? ` · ${a.err} with problems` : ""),
@@ -454,7 +643,7 @@ const I18N = {
     ask_delete: a => `Move “${a.n}” to the ${MAC ? "Trash" : "Recycle Bin"}?`,
     deleted: MAC ? "Moved to the Trash." : "Moved to the Recycle Bin.",
     step1: "Type or paste", step2: "Press “Get MP3s”", step3: "Copy to USB",
-    all_done: a => `All done! ${songs.en(a.n)} on your computer.`,
+    all_done: a => `All done! ${things(a.n, a.v)} on your computer.`,
     upd_text: a => `New version ${a.v} is available (you have ${a.cur}).`,
     upd_btn: "Update now", upd_get: "Download it",
     upd_downloading: a => `Downloading the new version… ${a.p}%`, upd_restart: "The app is restarting…",
@@ -481,6 +670,36 @@ const I18N = {
     help5: "If downloads suddenly stop working, close the app and open it again – it updates itself.",
     help6: "Age-restricted and private videos can't be downloaded.",
     version: a => `Tragoudakia ${a.app} · YouTube downloader ${a.yt}` + (a.upd ? ` · update ${a.upd} ready, used the next time you open the app` : ""),
+    packs: "Ready-made collections:", packs_el: "Greek", packs_en: "English", packs_all: "All", packs_lang: "Language of the songs", pack_hint: "Pick the ones you want. Press ▶ to watch one on YouTube first.",
+    pack_have: "✓ you have it", pack_all: "All", pack_none: "None",
+    pack_sum: a => a.n ? `${songs.en(a.n)} · about ${span(a.s)}` : "None picked",
+    pack_get: a => `⬇ Download ${a.video ? films.en(a.n) + " (MP4)" : songs.en(a.n)}`,
+    pack_started: a => `Downloading ${a.video ? films.en(a.n) : songs.en(a.n)}`,
+    trip_btn: "🚗 Make a trip", trip_tip: "Picks songs that last as long as the drive and puts them in the right order",
+    trip_title: "Make a trip", trip_long: "How long is the drive?", trip_or: "or", trip_minutes: "minutes",
+    trip_mood: "What mood?", trip_from: "From which folders?", trip_listen: "▶ Listen here",
+    style_wind_down: "⚡→🌙 Lively first, calm at the end", style_lively: "⚡ All lively", style_calm: "🌙 Calm", style_mix: "🔀 Shuffled",
+    trip_make: "Pick songs", trip_again: "🔀 Pick others",
+    trip_listening: a => `Listening to the songs… ${a.d} / ${a.t}`,
+    trip_sum: a => `${songs.en(a.n)} · ${span(a.s)}`,
+    trip_short: a => `The folders you picked hold only ${span(a.have)} of music that fits. Add a ready-made collection to fill the drive.`,
+    trip_up: "Earlier", trip_down: "Later", trip_remove: "Take it out of the trip",
+    trip_name: "Folder", trip_default: "Trip", trip_copy: "Copy to the stick",
+    ask_trip: a => `Put the trip on the USB stick ${a.r}, in the folder “${a.f}”? An earlier trip with the same name will be replaced.`,
+    err_trip_empty: "There are no songs yet. Download some first.",
+    too_long: a => `Skipped: it lasts ${a.m} minutes (limit ${a.max}, change it in Settings)`,
+    usb_found: a => `USB stick found (${a.r}). Copy your songs to it? Songs already on it are skipped.`,
+    s_auto: "Automatic", s_look: "Appearance",
+    radio: "My car radio", radio_tip: "Say what happens and everything is set for you",
+    radio_modern: "Plays fine", radio_greek: "Shows ???? for Greek", radio_old: "Old, gets stuck", radio_own: "My own settings",
+    quality_tip: "More kbps = bigger files",
+    fade: "Smooth start & end", fade_tip: "Each song fades in and out gently",
+    longest: "Longest length", longest_tip: "So a 3-hour video isn't downloaded by mistake",
+    longest_0: "No limit", longest_10: "10 minutes", longest_20: "20 minutes", longest_60: "1 hour",
+    auto_check: "New songs in playlists", auto_check_tip: "Each time the app opens, it downloads what's new in your playlists",
+    usb_ask: "When I plug in a stick", usb_ask_tip: "Asks if you want your songs copied to it",
+    theme: "Colours", theme_tip: "Light or dark screen", theme_auto: "Same as the computer", theme_light: "Light", theme_dark: "Dark",
+    size: "Letter size", size_tip: "For easier reading", size_m: "Normal", size_l: "Large", size_xl: "Extra large",
     looking: "Looking it up…", checking: "Checking for new songs…",
     pl_summary: a => [songs.en(a.songs), a.already && a.new ? `${a.new} new, ${a.already} already downloaded` : "",
       a.already && !a.new ? `No new songs – you have them all` : "", a.hidden ? `${a.hidden} unavailable (private or deleted)` : ""]
@@ -553,7 +772,7 @@ function applyLang() {
   document.querySelectorAll("[data-i-ph]").forEach(el => el.placeholder = t(el.dataset.iPh));
   document.querySelectorAll("[data-i-title]").forEach(el => el.title = t(el.dataset.iTitle));
   document.querySelectorAll("[data-lang]").forEach(b => b.classList.toggle("on", b.dataset.lang === lang));
-  boxMode(); renderResults(); lastLib = ""; lastPlaylists = ""; renderAll();
+  showFormat(); lastLib = ""; lastPlaylists = ""; renderAll(); renderPacks(); renderTrip();
 }
 document.querySelectorAll("[data-lang]").forEach(b => b.onclick = () => {
   lang = b.dataset.lang; localStorage.setItem("lang", lang);
@@ -564,8 +783,9 @@ document.querySelectorAll("[data-lang]").forEach(b => b.onclick = () => {
 // ===================================================================
 // Options (remembered between visits)
 // ===================================================================
+let PACKS = [], PACK = null, PICKED = new Set();  // ready-made collections, see below
 const OPT_IDS = ["quality", "volume", "trim_silence", "cut_talking", "clean_titles", "cover",
-                 "greeklish", "split_chapters", "skip_done", "whole_playlist"];
+                 "greeklish", "split_chapters", "skip_done", "whole_playlist", "fade", "max_minutes", "height"];
 const DEFAULTS = {};
 OPT_IDS.forEach(id => { const el = $(id); DEFAULTS[id] = el.type === "checkbox" ? el.checked : el.value; });
 function setOpts(values) {
@@ -578,15 +798,46 @@ function loadOpts() {
   if (saved.car_mode && saved.volume === "even") saved.volume = "car";  // older versions
   setOpts(saved);
   if (!$("volume").value) $("volume").value = "even";
+  if (!$("height").value) $("height").value = "1080";
+  $("format").value = "mp3";
 }
 function opts() {
   const o = {};
   for (const id of OPT_IDS) { const el = $(id); o[id] = el.type === "checkbox" ? el.checked : el.value; }
   localStorage.setItem("opts", JSON.stringify(o));
-  return o;
+  return { ...o, format: $("format").value };  // not remembered: the app always opens with MP3
 }
-OPT_IDS.forEach(id => $(id).addEventListener("change", opts));
-$("resetOpts").onclick = () => { setOpts(DEFAULTS); opts(); };
+const wantVideo = () => $("format").value === "mp4";
+function showFormat() {
+  const v = wantVideo();
+  $("heightLabel").hidden = $("videoHint").hidden = !v;
+  $("formatLabel").classList.toggle("on", v);
+  $("videoHint").textContent = t(["0", "4320", "2160", "1440"].includes($("height").value) ? "video_hint_big" : "video_hint");
+  boxMode();
+  if (PACK && $("pack").open) packSum();
+  renderResults();
+}
+$("format").onchange = $("height").onchange = showFormat;
+OPT_IDS.forEach(id => $(id).addEventListener("change", () => { opts(); showRadio(); }));
+$("resetOpts").onclick = () => { setOpts(DEFAULTS); $("format").value = "mp3"; localStorage.removeItem("packs_lang"); opts(); showRadio(); showFormat(); renderPacks(); Object.assign(UI, UI_DEFAULTS); saveUI(); };
+
+// "My car radio": one choice that sets cover, Greeklish and quality together.
+const RADIOS = { modern: { cover: true, greeklish: false, quality: "192" }, greek: { cover: true, greeklish: true, quality: "192" },
+                 old: { cover: false, greeklish: true, quality: "128" } };
+function showRadio() {
+  $("radio").value = Object.keys(RADIOS).find(k => Object.entries(RADIOS[k]).every(([id, v]) =>
+    ($(id).type === "checkbox" ? $(id).checked : $(id).value) === v)) || "own";
+}
+$("radio").onchange = () => { if (RADIOS[$("radio").value]) { setOpts(RADIOS[$("radio").value]); opts(); } };
+
+// Appearance and automatic things
+function saveUI() {
+  localStorage.setItem("ui", JSON.stringify(UI));
+  for (const k in UI_DEFAULTS) { const e = $(k); e.type === "checkbox" ? (e.checked = UI[k]) : (e.value = UI[k]); }
+  applyLook();
+}
+for (const k in UI_DEFAULTS) $(k).onchange = () => { UI[k] = $(k).type === "checkbox" ? $(k).checked : $(k).value; saveUI(); };
+document.querySelectorAll("dialog [data-close]").forEach(b => b.onclick = () => b.closest("dialog").close());
 $("openSettings").onclick = () => $("settings").showModal();
 $("closeSettings").onclick = () => $("settings").close();
 $("settings").addEventListener("click", e => { if (e.target === $("settings")) $("settings").close(); });
@@ -600,7 +851,7 @@ function boxMode() {
   const lines = boxLines();
   const links = lines.filter(l => LINK.test(l)).length;
   const mode = links ? "get" : lines.length > 1 ? "names" : "search";
-  $("go").textContent = t(mode === "search" ? "btn_search" : "btn_get");
+  $("go").textContent = t(mode === "search" ? "btn_search" : wantVideo() ? "btn_get_video" : "btn_get");
   $("boxHint").textContent = mode === "get" ? t("hint_links", { n: links }) : mode === "names" ? t("hint_names", { n: lines.length })
     : lines.length ? t("hint_search") : "";
   const b = $("box"); b.style.height = "auto";
@@ -630,6 +881,9 @@ $("go").onclick = async () => {
 // ---- Search
 const fmtDur = s => s ? `${Math.floor(s / 3600) ? Math.floor(s / 3600) + ":" : ""}${String(Math.floor(s / 60) % 60).padStart(Math.floor(s / 3600) ? 2 : 1, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}` : "";
 let RESULTS = null, ADDED = new Set();
+const addKey = url => url + (wantVideo() ? "|mp4|" + $("height").value : "");
+const isAdded = url => ADDED.has(addKey(url));
+const addLabel = url => t(isAdded(url) ? "added" : "add") + (wantVideo() ? " 🎬" : "");
 async function search(q) {
   $("go").disabled = true;
   RESULTS = "searching"; renderResults();
@@ -650,33 +904,35 @@ function renderResults() {
       <div class="body"><div class="ttl" title="${esc(x.title)}">${esc(x.title)}</div>
         <div class="sub">${esc(x.channel)}${x.views ? " · " + esc(t("views", { v: x.views })) : ""}</div>
         <div class="row" style="gap:6px">
-          <button class="small green" data-url="${esc(x.url)}" style="flex:1" ${ADDED.has(x.url) ? "disabled" : ""}>${esc(t(ADDED.has(x.url) ? "added" : "add"))}</button>
+          <button class="small green" data-url="${esc(x.url)}" style="flex:1" ${isAdded(x.url) ? "disabled" : ""}>${esc(addLabel(x.url))}</button>
           <a class="link" href="${esc(x.url)}" target="_blank" rel="noopener" title="${esc(t("watch"))}">▶</a>
         </div></div></div>`).join("");
 }
 $("results").addEventListener("click", async e => {
   const b = e.target.closest("button[data-url]"); if (!b || b.disabled) return;
   b.disabled = true;
-  try { await addText(b.dataset.url); ADDED.add(b.dataset.url); b.textContent = t("added"); }
+  try { await addText(b.dataset.url); ADDED.add(addKey(b.dataset.url)); b.textContent = addLabel(b.dataset.url); }
   catch (err) { toast(err.message, "bad"); b.disabled = false; }
 });
 
 // ===================================================================
 // State from the app (polled)
 // ===================================================================
-let S = null, timer = null, lastDoneCount = -1, lastPlaylists = "", wasBusy = false, doneAtStart = 0;
+let S = null, timer = null, lastDoneCount = -1, lastPlaylists = "", wasBusy = false, doneAtStart = 0, filmsAtStart = 0;
 async function poll() {
   clearTimeout(timer);
   let busy = false;
   try {
+    const first = !S;
     S = await api("/api/state");
     renderAll();
+    if (first && UI.auto_check && S.playlists.length && !S.jobs.length) $("updateAll").click();
     busy = S.copy.running || S.jobs.some(j => ["queued", "looking", "downloading", "converting"].includes(j.status))
            || ["downloading", "restarting"].includes(S.app_update.status);
-    const doneCount = S.jobs.filter(j => j.status === "done").length;
+    const doneCount = S.jobs.filter(j => j.status === "done").length, filmsDone = S.jobs.filter(j => j.status === "done" && j.video).length;
     if (doneCount !== lastDoneCount) { lastDoneCount = doneCount; loadLibrary(); }
-    if (wasBusy && !busy && doneCount > doneAtStart && !S.copy.running) toast(t("all_done", { n: doneCount - doneAtStart }), "ok");
-    if (!wasBusy && busy) doneAtStart = doneCount;
+    if (wasBusy && !busy && doneCount > doneAtStart && !S.copy.running) toast(t("all_done", { n: doneCount - doneAtStart - (filmsDone - filmsAtStart), v: filmsDone - filmsAtStart }), "ok");
+    if (!wasBusy && busy) { doneAtStart = doneCount; filmsAtStart = filmsDone; }
     wasBusy = busy;
   } catch (e) { /* app restarting */ }
   timer = setTimeout(poll, busy ? 800 : 3000);
@@ -742,8 +998,8 @@ function renderJobs(jobs) {
           <button class="small" onclick="retry('${j.id}')">${esc(t("retry"))}</button></div>`
       : m ? `<div class="m">${esc(m)}</div>` : "";
     return `<div class="job ${j.parent ? "child" : ""}">
-      <div class="t" title="${esc(j.source)}">${esc(j.title || j.source)}</div>
-      <span class="badge ${j.status}">${esc(t("st_" + j.status))}</span>
+      <div class="t" title="${esc(j.source)}">${j.video ? "🎬 " : ""}${esc(j.title || j.source)}</div>
+      <span class="badge ${j.status}">${esc(t("st_" + j.status + (j.video && j.status === "converting" ? "_video" : "")))}</span>
       ${active || j.status === "queued" ? `<div class="bar"><div style="width:${j.progress}%"></div></div>` : ""}
       ${line}</div>`;
   }).join("");
@@ -755,7 +1011,7 @@ function renderPlaylists(pls) {
   const key = JSON.stringify(pls); if (key === lastPlaylists) return; lastPlaylists = key;
   $("plCard").hidden = !pls.length;
   $("playlists").innerHTML = pls.map(p => `<div class="pl-item">
-      <div class="info"><div class="name">📁 ${esc(p.title)}</div>
+      <div class="info"><div class="name">${p.format === "mp4" ? "🎬" : "📁"} ${esc(p.title)}</div>
         <div class="sub">${esc(t("pl_sub", { n: p.count, f: p.folder, d: p.updated }))}</div></div>
       <button class="small green" data-update="${esc(p.id)}">${esc(t("check_new"))}</button>
       <a class="link" href="${esc(p.url)}" target="_blank" rel="noopener">${esc(t("pl_open"))}</a>
@@ -772,13 +1028,20 @@ $("playlists").addEventListener("click", async e => {
 $("updateAll").onclick = async () => { await api("/api/playlists/update", opts()); poll(); };
 
 // ---- USB
-let drivesKey = "", DRIVES = [];
+let drivesKey = "", DRIVES = [], seenRoots = null;
+async function newStick(d) {
+  $("drives").value = $("tripDrives").value = d.root;
+  if (!UI.usb_ask || !allSongs().length || document.querySelector("dialog[open]") || (S && S.copy.running)) return;
+  if (!await ask(t("usb_found", { r: driveName(d) }), t("yes_copy"))) return;
+  try { await api("/api/usb-copy", { root: d.root }); poll(); } catch (e) { toast(e.message, "bad"); }
+}
 function renderCopy(c) {
-  const el = $("usbStatus");
+  const el = $(c.what === "trip" ? "tripCopyStatus" : "usbStatus");
   if (c.running) el.innerHTML = `${esc(t("copying", { d: c.done, t: c.total }))} <span class="hint">${esc(c.current)}</span>`;
   else if (c.finished && c.error) el.innerHTML = `<span class="bad">⚠ ${esc(msg(c.error))}</span>`;
   else if (c.finished) el.innerHTML = `<span class="ok">${esc(t("copy_done", { c: c.copied, s: c.skipped }))}</span>`;
   $("copyUsb").disabled = c.running || !$("drives").value;
+  $("tripCopy").disabled = c.running || !$("tripDrives").value;
 }
 async function loadDrives() {
   try {
@@ -791,6 +1054,10 @@ async function loadDrives() {
       ? drives.map(d => `<option value="${esc(d.root)}">${esc(driveName(d))} – ${esc(t("usb_free", { gb: (d.free / 1e9).toFixed(1) }))} (${esc(d.fs)})</option>`).join("")
       : `<option value="">${esc(t("usb_none"))}</option>`;
     if (drives.some(d => d.root === keep)) sel.value = keep;
+    $("tripDrives").innerHTML = sel.innerHTML; $("tripDrives").value = sel.value;
+    const fresh = seenRoots && drives.find(d => !seenRoots.has(d.root));
+    seenRoots = new Set(drives.map(d => d.root));
+    if (fresh) newStick(fresh);
     $("copyUsb").disabled = !drives.length || (S && S.copy.running);
   } catch (e) { /* ignore */ }
 }
@@ -799,7 +1066,7 @@ $("copyUsb").onclick = async () => {
   const root = $("drives").value; if (!root) return;
   const d = (DRIVES || []).find(x => x.root === root);
   if (!await ask(t("ask_copy", { r: d ? driveName(d) : root }), t("yes_copy"))) return;
-  try { await api("/api/usb-copy", { root }); poll(); } catch (e) { toast(e.message, "bad"); }
+  try { await api("/api/usb-copy", { root, videos: $("usbVideos").checked && !$("usbVideosLabel").hidden }); poll(); } catch (e) { toast(e.message, "bad"); }
 };
 
 // ===================================================================
@@ -830,8 +1097,9 @@ async function loadLibrary() {
 function renderLibrary() {
   const key = lang + JSON.stringify(FOLDERS) + !!S;
   if (key === lastLib) return; lastLib = key;
-  const total = FOLDERS.reduce((n, f) => n + f.songs.length, 0);
-  $("songCount").textContent = total ? "· " + songs[lang](total) : "";
+  const all = FOLDERS.flatMap(f => f.songs), video = all.filter(x => x.video).length;
+  $("songCount").textContent = all.length ? "· " + things(all.length - video, video) : "";
+  $("usbVideosLabel").hidden = !video;
   if (!FOLDERS.length) {
     $("library").innerHTML = S && S.jobs.length ? "" : `<div class="steps">
       <div><b>1</b>${esc(t("step1"))}</div><div><b>2</b>${esc(t("step2"))}</div><div><b>3</b>${esc(t("step3"))}</div></div>`;
@@ -839,11 +1107,11 @@ function renderLibrary() {
   }
   const open = new Set([...document.querySelectorAll(".lib-folder[open]")].map(d => d.dataset.f));
   $("library").innerHTML = FOLDERS.map(f => `<details class="lib-folder" data-f="${esc(f.folder)}" ${open.has(f.folder) || FOLDERS.length === 1 ? "open" : ""}>
-      <summary>📁 ${esc(f.folder || t("main_folder"))} <span class="count">${esc(songs[lang](f.songs.length))}</span>
+      <summary>📁 ${esc(f.folder || t("main_folder"))} <span class="count">${esc(things(f.songs.filter(x => !x.video).length, f.songs.filter(x => x.video).length))}</span>
         <button class="small" data-open="${esc(f.folder)}">${esc(t("open"))}</button>
       </summary>
       ${f.songs.map(s => `<div class="song ${playing === s.path ? "playing" : ""}" data-path="${esc(s.path)}">
-        <button class="icon play" data-play title="${esc(t("listen"))}">${playing === s.path && !$("player").paused ? "❚❚" : "▶"}</button>
+        <button class="icon play" data-play title="${esc(t(s.video ? "watch_here" : "listen"))}">${s.video ? "🎬" : playing === s.path && !$("player").paused ? "❚❚" : "▶"}</button>
         <img class="cv" loading="lazy" alt="" src="${esc(pathUrl("/api/cover/", s.path))}" onerror="this.style.visibility='hidden'">
         <span class="n" title="${esc(s.name)}">${esc(s.name)}</span><span class="sz">${fmtSize(s.size)}</span>
         <button class="icon del" data-del title="${esc(t("del"))}">🗑</button></div>`).join("")}
@@ -853,7 +1121,7 @@ $("library").addEventListener("click", async e => {
   const o = e.target.closest("[data-open]");
   if (o) { e.preventDefault(); api("/api/open-folder", { folder: o.dataset.open }); return; }
   const row = e.target.closest(".song"); if (!row) return;
-  const path = row.dataset.path, name = row.querySelector(".n").textContent;
+  const path = row.dataset.path, isFilm = path.toLowerCase().endsWith(".mp4"), name = row.querySelector(".n").textContent;
   if (e.target.closest("[data-del]")) {
     if (!await ask(t("ask_delete", { n: name }), t("del"))) return;
     try {
@@ -863,14 +1131,17 @@ $("library").addEventListener("click", async e => {
     return;
   }
   if (e.target.closest("[data-play]") || e.target.closest(".n") || e.target.closest(".cv")) {
-    if (playing === path) togglePlay(); else playSong(path);
+    if (isFilm) playFilm(path, name); else if (playing === path) togglePlay(); else { playOrder = null; playSong(path); }
   }
 });
 
 // ---- Player
 const player = $("player");
 let playing = null;
-const allSongs = () => FOLDERS.flatMap(f => f.songs);
+let playOrder = null;  // the paths of a trip, when listening to one
+const music = f => f.songs.filter(x => !x.video);
+const allSongs = () => FOLDERS.flatMap(music);
+const musicFolders = () => FOLDERS.filter(f => music(f).length);
 function playSong(path) {
   const s = allSongs().find(x => x.path === path); if (!s) return;
   playing = path;
@@ -884,8 +1155,8 @@ function playSong(path) {
 function togglePlay() { player.paused ? player.play() : player.pause(); }
 function stopPlayer() { player.pause(); player.removeAttribute("src"); playing = null; $("nowBar").hidden = true; lastLib = ""; renderLibrary(); }
 function step(d) {
-  const list = allSongs(), i = list.findIndex(x => x.path === playing);
-  if (i >= 0 && list[i + d]) playSong(list[i + d].path); else if (d > 0) stopPlayer();
+  const list = playOrder || allSongs().map(x => x.path), i = list.indexOf(playing);
+  if (i >= 0 && list[i + d]) playSong(list[i + d]); else if (d > 0) stopPlayer();
 }
 $("nowImg").onerror = () => $("nowImg").style.visibility = "hidden";
 $("nowPlay").onclick = togglePlay;
@@ -900,16 +1171,184 @@ player.ontimeupdate = () => {
 };
 player.onplay = player.onpause = () => {
   $("nowPlay").textContent = player.paused ? "▶" : "❚❚";
-  document.querySelectorAll(".song [data-play]").forEach(b =>
+  document.querySelectorAll(".song:not([data-path$='.mp4' i]) [data-play]").forEach(b =>
     b.textContent = b.closest(".song").dataset.path === playing && !player.paused ? "❚❚" : "▶");
+};
+// ---- Videos
+let film = "";
+function playFilm(path, name) {
+  player.pause(); film = path;
+  $("filmName").textContent = name; $("filmNote").hidden = true; $("filmVideo").hidden = false;
+  $("filmVideo").src = pathUrl("/api/file/", path);
+  $("film").showModal();
+  $("filmVideo").play().catch(() => {});
+}
+// Stop at once: the "close" event alone can arrive late.
+function stopFilm() {
+  const v = $("filmVideo"); v.pause();
+  if (v.hasAttribute("src")) { v.removeAttribute("src"); v.load(); }
+}
+$("film").addEventListener("close", stopFilm);
+$("film").addEventListener("cancel", stopFilm);
+$("film").querySelector("[data-close]").addEventListener("click", stopFilm);
+// No picture size means this computer knows the sound but not the picture (some 4K videos).
+const filmCant = () => { if ($("filmVideo").hasAttribute("src")) { $("filmNote").hidden = false; $("filmVideo").hidden = true; } };
+$("filmVideo").onerror = filmCant;
+$("filmVideo").onloadedmetadata = () => { if (!$("filmVideo").videoWidth) { $("filmVideo").pause(); filmCant(); } };
+$("filmOpen").onclick = async () => {
+  $("filmVideo").pause();
+  try { await api("/api/open-file", { path: film }); stopFilm(); $("film").close(); } catch (e) { toast(e.message, "bad"); }
 };
 let seeking = false;
 $("nowSeek").oninput = () => { seeking = true; };
 $("nowSeek").onchange = () => { if (player.duration) player.currentTime = $("nowSeek").value / 1000 * player.duration; seeking = false; };
 
 // ===================================================================
+// Ready-made collections
+// ===================================================================
+async function loadPacks() {
+  try { PACKS = (await api("/api/collections")).collections; } catch (e) { return; }
+  renderPacks();
+}
+function renderPacks() {
+  // What suits the season comes first: carols around Christmas, the sea in summer.
+  const m = new Date().getMonth();
+  const rank = p => p.id.endsWith("christmas") ? (m >= 10 || m === 0 ? -1 : 9) : p.id === "summer" ? (m >= 5 && m <= 7 ? -1 : 8) : 0;
+  // The songs' language follows the app's language, until another one is picked.
+  const want = localStorage.getItem("packs_lang") || lang;
+  const list = PACKS.filter(p => want === "all" || p.lang === want).sort((a, b) => rank(a) - rank(b));
+  $("packs").innerHTML = PACKS.length ? `<span class="lead">${esc(t("packs"))}</span><span class="seg" role="group" aria-label="${esc(t("packs_lang"))}">`
+    + ["el", "en", "all"].map(k => `<button data-packs-lang="${k}" class="${k === want ? "on" : ""}" aria-pressed="${k === want}">${esc(t("packs_" + k))}</button>`).join("")
+    + "</span>" + list.map(p =>
+    `<button class="pill" data-pack="${esc(p.id)}">${p.icon} ${esc(p.name[lang])}</button>`).join("") : "";
+  if (PACK && $("pack").open) renderPack();
+}
+$("packs").addEventListener("click", async e => {
+  const l = e.target.closest("[data-packs-lang]");
+  if (l) { localStorage.setItem("packs_lang", l.dataset.packsLang); renderPacks(); return; }
+  const b = e.target.closest("[data-pack]"); if (!b) return;
+  const id = b.dataset.pack;
+  await loadPacks();  // refreshes which ones are already downloaded
+  PACK = PACKS.find(p => p.id === id);
+  PICKED = new Set(PACK.songs.filter(x => !x.have).map(x => x.id));
+  renderPack(); $("pack").showModal();
+});
+function renderPack() {
+  $("packName").textContent = `${PACK.icon} ${PACK.name[lang]}`;
+  $("packHint").textContent = t("pack_hint");
+  $("packSongs").innerHTML = PACK.songs.map(x => `<label class="line"><input type="checkbox" data-id="${esc(x.id)}" ${PICKED.has(x.id) ? "checked" : ""}>
+      <span class="n">${esc(x.title)}</span>${x.have ? `<span class="have">${esc(t("pack_have"))}</span>` : ""}<span class="d">${fmtDur(x.dur)}</span>
+      <a class="link" href="https://www.youtube.com/watch?v=${esc(x.id)}" target="_blank" rel="noopener" title="${esc(t("watch"))}">▶</a></label>`).join("");
+  packSum();
+}
+function packSum() {
+  const on = PACK.songs.filter(x => PICKED.has(x.id));
+  $("packSum").textContent = t("pack_sum", { n: on.length, s: on.reduce((a, x) => a + x.dur, 0) });
+  $("packGet").textContent = t("pack_get", { n: on.length, video: wantVideo() });
+  $("packGet").disabled = !on.length;
+  $("packAll").textContent = t(on.length === PACK.songs.length ? "pack_none" : "pack_all");
+}
+$("packSongs").addEventListener("change", e => {
+  e.target.checked ? PICKED.add(e.target.dataset.id) : PICKED.delete(e.target.dataset.id); packSum();
+});
+$("packAll").onclick = () => {
+  PICKED = new Set(PICKED.size === PACK.songs.length ? [] : PACK.songs.map(x => x.id)); renderPack();
+};
+$("packGet").onclick = async () => {
+  $("packGet").disabled = true;
+  try {
+    const r = await api("/api/collections/add", { id: PACK.id, songs: [...PICKED], ...opts() });
+    $("pack").close(); toast(t("pack_started", { n: r.added, video: wantVideo() })); poll();
+  } catch (e) { toast(e.message, "bad"); $("packGet").disabled = false; }
+};
+
+// ===================================================================
+// Make a trip
+// ===================================================================
+const TRIP = { minutes: 60, style: "wind_down", off: new Set(), songs: null, have: 0, asked: 0, busy: false,
+               ...JSON.parse(localStorage.getItem("trip") || "{}") };
+const saveTrip = () => localStorage.setItem("trip", JSON.stringify({ minutes: TRIP.minutes, style: TRIP.style }));
+$("openTrip").onclick = () => {
+  if (!allSongs().length) return toast(t("err_trip_empty"), "bad");
+  if (!$("tripName").value) $("tripName").value = t("trip_default");
+  // Forget songs that were deleted since the trip was made.
+  if (TRIP.songs) { const here = new Set(allSongs().map(x => x.path)); TRIP.songs = TRIP.songs.filter(x => here.has(x.path)); }
+  renderTrip(); $("trip").showModal();
+};
+function renderTrip() {
+  const pill = (attr, on, text) => `<button class="pill ${on ? "on" : ""}" ${attr}>${esc(text)}</button>`;
+  const short = m => m < 60 ? `${m} ${lang === "el" ? "λεπτά" : "min"}` : m === 60 ? (lang === "el" ? "1 ώρα" : "1 hour")
+    : `${String(m / 60).replace(".5", "½")} ${lang === "el" ? "ώρες" : "hours"}`;
+  $("tripTime").innerHTML = [30, 60, 90, 120, 180, 240].map(m => pill(`data-m="${m}"`, TRIP.minutes === m, short(m))).join("");
+  if (document.activeElement !== $("tripMinutes")) $("tripMinutes").value = TRIP.minutes;
+  $("tripStyle").innerHTML = ["wind_down", "lively", "calm", "mix"].map(k => pill(`data-style="${k}"`, TRIP.style === k, t("style_" + k))).join("");
+  $("tripFolders").innerHTML = musicFolders().map(f => pill(`data-folder="${esc(f.folder)}"`, !TRIP.off.has(f.folder),
+    `${f.folder || t("main_folder")} (${music(f).length})`)).join("");
+  $("tripMake").textContent = t(TRIP.songs ? "trip_again" : "trip_make");
+  $("tripMake").disabled = TRIP.busy || musicFolders().every(f => TRIP.off.has(f.folder));
+  $("tripResult").hidden = $("tripFoot").hidden = !TRIP.songs;
+  if (!TRIP.songs) return;
+  $("tripSum").textContent = t("trip_sum", { n: TRIP.songs.length, s: TRIP.songs.reduce((a, x) => a + x.dur, 0) });
+  const tooShort = TRIP.have < TRIP.asked * 60 - 120;
+  $("tripNote").hidden = !tooShort;
+  $("tripNote").textContent = tooShort ? t("trip_short", { have: TRIP.have }) : "";
+  $("tripSongs").innerHTML = TRIP.songs.map((x, i) => `<div class="line" data-n="${i}"><span class="no">${i + 1}</span>
+      <span>${x.energy >= .66 ? "⚡" : x.energy >= .3 ? "🎵" : "🌙"}</span>
+      <span class="n" title="${esc(x.path)}">${esc(x.name.replace(/^\d{1,3} - /, ""))}</span><span class="d">${fmtDur(x.dur)}</span>
+      <button class="icon" data-go="-1" title="${esc(t("trip_up"))}" ${i ? "" : "disabled"}>▲</button>
+      <button class="icon" data-go="1" title="${esc(t("trip_down"))}" ${i < TRIP.songs.length - 1 ? "" : "disabled"}>▼</button>
+      <button class="icon" data-go="0" title="${esc(t("trip_remove"))}">✕</button></div>`).join("");
+  $("tripCopy").disabled = !TRIP.songs.length || !$("tripDrives").value || (S && S.copy.running);
+}
+function setMinutes(m) { TRIP.minutes = m; saveTrip(); renderTrip(); }
+$("tripTime").onclick = e => { const b = e.target.closest("[data-m]"); if (b) { $("tripMinutes").value = b.dataset.m; setMinutes(+b.dataset.m); } };
+$("tripMinutes").oninput = () => { const m = parseInt($("tripMinutes").value, 10); if (m >= 5 && m <= 1440) setMinutes(m); };
+$("tripStyle").onclick = e => { const b = e.target.closest("[data-style]"); if (b) { TRIP.style = b.dataset.style; saveTrip(); renderTrip(); } };
+$("tripFolders").onclick = e => {
+  const b = e.target.closest("[data-folder]"); if (!b) return;
+  TRIP.off.has(b.dataset.folder) ? TRIP.off.delete(b.dataset.folder) : TRIP.off.add(b.dataset.folder); renderTrip();
+};
+$("tripMake").onclick = async () => {
+  TRIP.busy = true; renderTrip();
+  try {
+    await api("/api/trip/plan", { minutes: TRIP.minutes, style: TRIP.style,
+      folders: musicFolders().map(f => f.folder).filter(f => !TRIP.off.has(f)) });
+    for (;;) {
+      const r = await api("/api/trip");
+      if (r.running) {
+        $("tripStatus").textContent = t("trip_listening", { d: r.done, t: r.total });
+        await new Promise(z => setTimeout(z, 300)); continue;
+      }
+      if (r.error) throw new Error(msg(r.error));
+      TRIP.songs = r.songs; TRIP.have = r.have; TRIP.asked = TRIP.minutes; break;
+    }
+  } catch (e) { toast(e.message, "bad"); }
+  TRIP.busy = false; $("tripStatus").textContent = ""; $("tripCopyStatus").textContent = "";
+  renderTrip();
+};
+$("tripSongs").onclick = e => {
+  const b = e.target.closest("[data-go]"); if (!b) return;
+  const i = +b.closest("[data-n]").dataset.n, d = +b.dataset.go, [x] = TRIP.songs.splice(i, 1);
+  if (d) TRIP.songs.splice(i + d, 0, x);
+  renderTrip();
+};
+$("tripListen").onclick = () => {
+  if (!TRIP.songs.length) return;
+  $("trip").close(); playOrder = TRIP.songs.map(x => x.path); playSong(playOrder[0]);
+};
+$("tripCopy").onclick = async () => {
+  const root = $("tripDrives").value, d = DRIVES.find(x => x.root === root), name = $("tripName").value.trim() || t("trip_default");
+  if (!d || !await ask(t("ask_trip", { r: driveName(d), f: name }), t("yes_copy"))) return;
+  try { await api("/api/trip/copy", { root, name, paths: TRIP.songs.map(x => x.path), greeklish: $("greeklish").checked }); poll(); }
+  catch (e) { toast(e.message, "bad"); }
+};
+
+// ===================================================================
 loadOpts();
+showRadio();
+saveUI();
 applyLang();
+loadPacks();
 api("/api/settings", { lang }).catch(() => {});
 poll();
 loadLibrary();

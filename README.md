@@ -26,10 +26,13 @@
 **Τι κάνει**
 - 🔎 **Αναζήτηση** τραγουδιών μέσα από την εφαρμογή, ή σύνδεσμοι YouTube (βίντεο ή ολόκληρες λίστες).
 - 🔊 **Ίδια, δυνατή ένταση** σε όλα τα τραγούδια, χωρίς παραμόρφωση. Δεν χρειάζεται να ανεβοκατεβάζεις την ένταση στον δρόμο.
+- 📺 **Και βίντεο (MP4)** αν το θέλεις, ως 4K ή 8K όταν το βίντεο το έχει. Το κύριο μένει το MP3.
 - ✂️ **Κόβει τη σιωπή** στην αρχή και στο τέλος, και τις **ομιλίες/εισαγωγές** μέσα σε video clips.
 - 🎬 **Μεγάλες συλλογές** («1 ώρα παιδικά τραγούδια») γίνονται **χωριστά τραγούδια**. Τα παραμύθια μένουν ολόκληρα.
 - 🏷️ **Ελληνικοί τίτλοι** και **εξώφυλλο** που δείχνει το ραδιόφωνο. Greeklish για παλιά ραδιόφωνα.
 - 📋 **Λίστες που μεγαλώνουν**: πρόσθεσε τραγούδια στη λίστα σου στο YouTube και η εφαρμογή κατεβάζει μόνο τα καινούργια.
+- 🧳 **Φτιάξε ταξίδι**: λες «2 ώρες» και διαλέγει τραγούδια που κρατάνε τόσο, ζωηρά στην αρχή και ήρεμα στο τέλος.
+- 🎄 **Έτοιμες συλλογές** με ένα κλικ: κάλαντα, παιδικά, νανουρίσματα, παραμύθια, τραγούδια από ταινίες και άλλα, στα ελληνικά ή στα αγγλικά.
 - 🚗 **Αντιγραφή στο USB** με τη σωστή σειρά. Όσα υπάρχουν ήδη στο στικάκι παραλείπονται.
 - ▶️ **Ακούς** τα τραγούδια μέσα στην εφαρμογή και **σβήνεις** όσα δεν θέλεις.
 - 🌐 Όλη η εφαρμογή στα **ελληνικά ή στα αγγλικά** (ΕΛ / EN πάνω δεξιά).
@@ -84,6 +87,29 @@
 λίστα στο YouTube για τα παιδιά, πρόσθετε εκεί τραγούδια και πάτα **Νέα τραγούδια;**: κατεβαίνουν
 μόνο τα καινούργια, ακόμα κι αν τα παλιά τα έχεις ήδη μεταφέρει στο στικάκι.
 
+**Έτοιμες συλλογές:** κάτω από το κουτί της αναζήτησης. Πάτα μία (π.χ. 🎄 Χριστούγεννα & κάλαντα), ξετσέκαρε όσα
+δεν θέλεις και πάτα **Κατέβασε**. Κάθε συλλογή μπαίνει σε δικό της φάκελο. Με τα **Ελληνικά / Αγγλικά / Όλα** διαλέγεις τη γλώσσα των τραγουδιών
+(στην αρχή ακολουθεί τη γλώσσα της εφαρμογής).
+
+**🚗 Φτιάξε ταξίδι:** το κουμπί είναι δίπλα στο USB.
+1. Διάλεξε **πόση ώρα** είναι η διαδρομή, τι **διάθεση** θέλεις και από ποιους **φακέλους**.
+2. Πάτα **Διάλεξε τραγούδια**. Η εφαρμογή «ακούει» τα τραγούδια σου (την πρώτη φορά θέλει λίγα δευτερόλεπτα)
+   και καταλαβαίνει ποια είναι ζωηρά ⚡ και ποια ήρεμα 🌙.
+3. Άλλαξε τη σειρά με ▲ ▼, βγάλε όσα δεν θέλεις με ✕ ή πάτα **Διάλεξε άλλα**.
+4. **Αντιγραφή στο στικάκι**: μπαίνουν αριθμημένα σε φάκελο «Ταξίδι». Το παλιό ταξίδι με το ίδιο όνομα αντικαθίσταται,
+   τα υπόλοιπα αρχεία στο στικάκι δεν αλλάζουν.
+
+### Βίντεο (MP4)
+Στη **Μορφή**, κάτω από το κουτί, διάλεξε **MP4 (βίντεο)** και μετά την **Ανάλυση**: 480p, 720p, 1080p, 2K, 4K, 8K ή
+«Η μεγαλύτερη που έχει». Αν το βίντεο δεν έχει αυτή που διάλεξες, κατεβαίνει στη μεγαλύτερη που έχει. Η ανάλυση φαίνεται στο
+όνομα του αρχείου, π.χ. `Baby Shark (1080p).mp4`.
+
+- **Ως 1080p** παίζει παντού (H.264). Τα **2K, 4K και 8K** είναι πολύ μεγάλα αρχεία και θέλουν καινούργια τηλεόραση ή υπολογιστή
+  (ή το δωρεάν [VLC](https://www.videolan.org)).
+- Η ένταση του ήχου ρυθμίζεται όπως στα τραγούδια. Το βίντεο μένει ολόκληρο: δεν κόβονται σιωπές και ομιλίες, ούτε χωρίζεται.
+- Κάθε φορά που ανοίγει η εφαρμογή, η Μορφή γυρίζει σε **MP3**.
+- Στο στικάκι αντιγράφονται μόνο τα MP3, εκτός αν τσεκάρεις **και τα βίντεο**. Ένα στικάκι FAT32 δεν δέχεται αρχείο πάνω από 4 GB.
+
 ### Ήχος
 | Επιλογή | Τι κάνει |
 |---|---|
@@ -95,6 +121,7 @@
 ### Ρυθμίσεις (⚙)
 | Ρύθμιση | Αρχικά | Τι κάνει |
 |---|:-:|---|
+| Το ραδιόφωνό μου | Παίζει κανονικά | Λες τι σου συμβαίνει («Δείχνει ????», «Παλιό, κολλάει») και ρυθμίζονται μόνα τους εξώφυλλο, Greeklish και ποιότητα. |
 | Κόψε τη σιωπή σε αρχή & τέλος | ✅ | Αφαιρεί τα αθόρυβα δευτερόλεπτα. |
 | Κόψε ομιλίες & εισαγωγές | ✅ | Βγάζει ομιλίες και εισαγωγές μέσα σε video clips, όπως τις σημειώνει η κοινότητα [SponsorBlock](https://sponsor.ajay.app). |
 | Τακτοποίηση τίτλων | ✅ | Βγάζει «(Official Video)», #hashtags κ.λπ. Τα τραγούδια του YouTube Music παίρνουν σωστό τίτλο, καλλιτέχνη και άλμπουμ. |
@@ -104,7 +131,12 @@
 | Εξώφυλλο | ✅ | Τετράγωνη εικόνα που δείχνει το ραδιόφωνο. |
 | Ονόματα σε Greeklish | ⬜ | Μόνο για παλιά ραδιόφωνα που δείχνουν `????` αντί για ελληνικά. |
 | Ποιότητα | 192 kbps | Ο ήχος του YouTube είναι περίπου 130–160 kbps, οπότε τα 192 κρατούν ήδη όλη την ποιότητα. |
+| Ομαλή αρχή & τέλος | ⬜ | Κάθε τραγούδι μπαίνει και σβήνει απαλά. |
+| Μεγαλύτερη διάρκεια | Χωρίς όριο | Για να μην κατέβει κατά λάθος ένα βίντεο 3 ωρών. |
 | Ταυτόχρονα | 3 | Πόσα τραγούδια φτιάχνονται μαζί. |
+| Νέα τραγούδια στις λίστες | ⬜ | Κάθε φορά που ανοίγει η εφαρμογή, κατεβάζει ό,τι καινούργιο μπήκε στις λίστες σου. |
+| Μόλις βάλω στικάκι | ⬜ | Ρωτάει αν θέλεις να αντιγραφούν τα τραγούδια. |
+| Χρώματα / Μέγεθος γραμμάτων | Όπως ο υπολογιστής / Κανονικά | Φωτεινή ή σκούρα οθόνη, και μεγαλύτερα γράμματα. |
 
 Εκεί επίσης: **γλώσσα**, **φάκελος αποθήκευσης**, «Ξέχνα το ιστορικό λήψεων» και «Επαναφορά προτεινόμενων».
 
@@ -171,10 +203,13 @@ to a **USB stick** in one click. The whole app is available in **English and Gre
 **What it does**
 - 🔎 **Search** for songs inside the app, or paste YouTube links (videos or whole playlists).
 - 🔊 **Same, loud volume** for every song, with no distortion: no more reaching for the volume knob.
+- 📺 **Videos too (MP4)** if you want, up to 4K or 8K when the video has it. MP3 stays the main one.
 - ✂️ **Cuts silence** at the start and end, and **talking/intros** inside music videos.
 - 🎬 **Long collections** ("1 hour of kids songs") become **separate songs**. Cartoons and stories stay whole.
 - 🏷️ **Proper titles** and a **cover picture** for the radio's screen. Greeklish option for old radios.
 - 📋 **Growing playlists**: add songs to your playlist on YouTube and the app downloads only the new ones.
+- 🧳 **Make a trip**: say "2 hours" and it picks songs that last that long, lively first and calm at the end.
+- 🎄 **Ready-made collections** in one click: carols, kids' songs, lullabies, fairy tales, movie songs and more, in English or Greek.
 - 🚗 **Copy to USB** in the right order; songs already on the stick are skipped.
 - ▶️ **Listen** to songs inside the app and **delete** the ones you don't want.
 - 🔄 **Updates itself**: when a new version is out, press **Update now**.
@@ -218,14 +253,30 @@ click **More info → Run anyway** (the app has no paid code-signing certificate
 - **Growing playlists:** every playlist you download is listed under *Your YouTube playlists*. Add songs to it on
   YouTube, then press **New songs?** – only the new ones are downloaded.
 
+**Ready-made collections:** under the search box. Press one (e.g. 🎄 Christmas carols), untick what you don't want and
+press **Download**. Each collection gets its own folder. **Greek / English / All** picks the language of the songs (at first it follows
+the app's language).
+
+**🚗 Make a trip:** the button next to the USB stick. Choose how long the drive is, the mood and the folders, then press
+**Pick songs**. The app listens to your songs (a few seconds, the first time only) to tell lively ⚡ from calm 🌙 ones.
+Reorder with ▲ ▼, remove with ✕, then **Copy to the stick**: they go in a numbered "Trip" folder. An earlier trip with
+the same name is replaced; nothing else on the stick changes.
+
+**📺 Videos (MP4):** under the box, set **Format** to *MP4 (video)* and choose a **Resolution**: 480p, 720p, 1080p, 2K, 4K, 8K
+or *The highest it has*. If the video doesn't have the one you chose, you get the highest it has (shown in the file's name). Up to
+1080p plays everywhere (H.264); 2K–8K are very big files for newer TVs and computers (or the free [VLC](https://www.videolan.org)).
+Videos are leveled to the same volume but kept whole. The format goes back to MP3 each time the app opens, and only MP3s are
+copied to the stick unless you tick **videos too** (a FAT32 stick can't hold a file over 4 GB).
+
 **Sound:** *Loud & even* (recommended) · *Extra loud for the road* (quiet parts lifted over road noise) ·
 *Softer* (little ears) · *As it is on YouTube*.
 
-**Settings (⚙):** cut silence at start & end ✅ · cut talking & intros ([SponsorBlock](https://sponsor.ajay.app)) ✅ ·
+**Settings (⚙):** my car radio (say what happens and it sets cover, Greeklish and quality for you) · cut silence at start & end ✅ · cut talking & intros ([SponsorBlock](https://sponsor.ajay.app)) ✅ ·
 tidy up song titles ✅ · split long song collections ✅ (cartoons and stories stay whole) · skip songs downloaded
 before ✅ · whole playlist when a video is in one ⬜ · cover picture ✅ · Greeklish names (old radios) ⬜ ·
-quality (192 kbps already keeps all of YouTube's ~130–160 kbps sound) · songs at the same time · language ·
-save folder · forget download history · back to recommended settings.
+quality (192 kbps already keeps all of YouTube's ~130–160 kbps sound) · smooth start & end ⬜ · longest
+length (no limit) · songs at the same time · download new playlist songs when the app opens ⬜ · ask to copy when a stick
+is plugged in ⬜ · light/dark colours · letter size · language · save folder · forget download history · back to recommended settings.
 
 **Updates:** the app checks GitHub for a new version and shows **Update now**; it downloads it, checks it isn't
 damaged and restarts by itself. Your songs, playlists and settings stay. The YouTube downloader inside the app also
@@ -267,6 +318,7 @@ inside a [pywebview](https://pywebview.flowrl.com) window (Edge WebView2 on Wind
 [yt-dlp](https://github.com/yt-dlp/yt-dlp) (with [deno](https://deno.com) for YouTube's JavaScript) downloads,
 [FFmpeg](https://ffmpeg.org) (via imageio-ffmpeg) measures loudness (EBU R128), trims silence and encodes,
 [mutagen](https://mutagen.readthedocs.io) writes ID3v2.3 UTF-16 tags (what car radios read best).
+[trip.py](trip.py) picks the songs of a trip; [static/collections.json](static/collections.json) holds the ready-made collections.
 [updater.py](updater.py) keeps yt-dlp current inside the packaged app; [selfupdate.py](selfupdate.py) updates the app
 from GitHub releases. Text is translated in the page (`I18N` in index.html); the server sends message keys.
 

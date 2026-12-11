@@ -9,8 +9,10 @@ MP3s/
 settings.json
 history.json
 playlists.json
+sounds.json
 *.tmp
 *.mp3
+*.mp4
 
 # Editor / tool folders
 .claude/

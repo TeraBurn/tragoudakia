@@ -27,10 +27,12 @@ import urllib.error
 import urllib.request
 import uuid
 import webbrowser
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 import selfupdate
+import trip
 import updater
 from version import APP_VERSION
 
@@ -57,6 +59,7 @@ STATIC_DIR = RES_DIR / "static"
 SETTINGS_FILE = DATA_DIR / "settings.json"
 HISTORY_FILE = DATA_DIR / "history.json"
 PLAYLISTS_FILE = DATA_DIR / "playlists.json"
+SOUNDS_FILE = DATA_DIR / "sounds.json"
 WORK_DIR = DATA_DIR / ".work"
 UPDATES_DIR = DATA_DIR / "updates"
 HOST = "127.0.0.1"
@@ -74,6 +77,8 @@ import imageio_ffmpeg  # noqa: E402
 import yt_dlp  # noqa: E402
 from flask import Flask, abort, jsonify, request, send_from_directory  # noqa: E402
 from mutagen.id3 import APIC, ID3, TALB, TIT2, TPE1, TPE2, TRCK, ID3NoHeaderError  # noqa: E402
+from mutagen.mp3 import MP3  # noqa: E402
+from mutagen.mp4 import MP4  # noqa: E402
 
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
 
@@ -103,6 +108,8 @@ SETTINGS = JsonStore(SETTINGS_FILE, {"output_dir": str(DEFAULT_OUT), "parallel":
 HISTORY = JsonStore(HISTORY_FILE)
 # playlist id -> {"url", "title", "folder", "count", "updated", "new"}: playlists to keep up to date.
 PLAYLISTS = JsonStore(PLAYLISTS_FILE)
+# song path -> {"size", "dur", "sound"}: what each song sounds like, for "Make a trip".
+SOUNDS = JsonStore(SOUNDS_FILE)
 
 
 def out_dir() -> Path:
@@ -123,6 +130,15 @@ def add_history(folder: str, video_id: str | None, title: str, files: list[str],
         HISTORY.data[f"{folder}|{video_id}"] = {"title": title, "files": files, "no": no,
                                                  "date": time.strftime("%Y-%m-%d %H:%M")}
         HISTORY.save()
+
+
+def is_video(opts: dict) -> bool:
+    return opts.get("format") == "mp4"
+
+
+def history_id(opts: dict, video_id: str | None) -> str | None:
+    """Having the MP3 doesn't count as having the video, and the other way round."""
+    return f"{video_id}.{opts.get('height') or 'best'}" if video_id and is_video(opts) else video_id
 
 
 # --------------------------------------------------------------------------
@@ -243,6 +259,7 @@ VOLUME_TARGETS = {"even": (-11.0, -1.0), "car": (-10.0, -1.0), "soft": (-17.0, -
 MAX_LIMIT_DB = 7.0            # at most this much peak limiting; beyond it we turn the song down instead
 SPLIT_MIN_SECONDS = 10 * 60   # only split videos at least this long into songs
 MIN_CHAPTER_SECONDS = 15
+FADE_IN, FADE_OUT = 1.0, 3.0   # seconds, when "smooth start and end" is on
 
 
 def run_ffmpeg(args: list[str]) -> str:
@@ -288,7 +305,7 @@ def analyse(inputs: list[str], pre: list[str], silence: bool, loudness: bool, du
             s0, e0 = spans[-1]
             if (e0 is None or e0 >= total - 0.5) and s0 > lead + 1:
                 tail = s0 + KEEP_END
-        result["lead"], result["tail"] = lead, tail
+        result["lead"], result["tail"], result["total"] = lead, tail, total
 
     if loudness:
         i = re.findall(r"I:\s+(-?[\d.]+|-inf) LUFS", err)
@@ -296,6 +313,20 @@ def analyse(inputs: list[str], pre: list[str], silence: bool, loudness: bool, du
         if i and pk and i[-1] != "-inf" and pk[-1] != "-inf" and float(i[-1]) > -70:
             result["lufs"], result["peak"] = float(i[-1]), float(pk[-1])
     return result
+
+
+def volume_filters(info: dict, target: tuple[float, float] | None) -> list[str]:
+    """Filters that bring a measured song (see `analyse`) to the target loudness."""
+    if not target or "lufs" not in info:
+        return []
+    gain = target[0] - info["lufs"]
+    over = info["peak"] + gain - target[1]
+    if over > MAX_LIMIT_DB:          # very peaky song: don't squash it, just play it a bit quieter
+        gain -= over - MAX_LIMIT_DB
+    chain = [f"volume={gain:.2f}dB"]
+    if info["peak"] + gain > target[1]:
+        chain.append(f"alimiter=limit={10 ** (target[1] / 20):.4f}:attack=5:release=50:level=false")
+    return chain
 
 
 def encode_mp3(src: Path, dst: Path, opts: dict, *, start: float = 0, length: float = 0,
@@ -314,6 +345,7 @@ def encode_mp3(src: Path, dst: Path, opts: dict, *, start: float = 0, length: fl
     trim = opts.get("trim_silence", True)
 
     info = analyse(inputs, chain, trim, bool(target), duration) if (trim or target) else {}
+    total = info.get("total") or duration
     # Car mode changes loudness, so measure loudness after it.
     if target and car:
         info.update({k: v for k, v in analyse(inputs, chain + car, False, True, duration).items()})
@@ -322,14 +354,11 @@ def encode_mp3(src: Path, dst: Path, opts: dict, *, start: float = 0, length: fl
         trim_f = f"atrim=start={info['lead']:.3f}" + (f":end={info['tail']:.3f}" if info.get("tail") else "")
         chain += [trim_f, "asetpts=N/SR/TB"]
     chain += car
-    if target and "lufs" in info:
-        gain = target[0] - info["lufs"]
-        over = info["peak"] + gain - target[1]
-        if over > MAX_LIMIT_DB:          # very peaky song: don't squash it, just play it a bit quieter
-            gain -= over - MAX_LIMIT_DB
-        chain.append(f"volume={gain:.2f}dB")
-        if info["peak"] + gain > target[1]:
-            chain.append(f"alimiter=limit={10 ** (target[1] / 20):.4f}:attack=5:release=50:level=false")
+    chain += volume_filters(info, target)
+    if opts.get("fade"):
+        final_length = (info.get("tail") or total) - info.get("lead", 0.0)
+        if final_length > 20:
+            chain.append(f"afade=t=in:d={FADE_IN},afade=t=out:st={final_length - FADE_OUT:.3f}:d={FADE_OUT}")
 
     quality = str(opts.get("quality", "192"))
     if quality not in ("128", "192", "256", "320"):
@@ -341,13 +370,15 @@ def encode_mp3(src: Path, dst: Path, opts: dict, *, start: float = 0, length: fl
     run_ffmpeg(args)
 
 
-def make_cover(thumb: Path | None, tmp: Path) -> bytes | None:
-    """Square 500x500 JPEG cover (YouTube pictures are wide with black bars)."""
+def make_cover(thumb: Path | None, tmp: Path, wide: bool = False) -> bytes | None:
+    """Square 500x500 JPEG cover (YouTube pictures are wide with black bars).
+    `wide` keeps the picture's shape, for videos."""
     if not thumb:
         return None
     out = tmp / "cover.jpg"
+    shape = "scale=640:-2:flags=lanczos" if wide else "crop='min(iw,ih)':'min(iw,ih)',scale=500:500:flags=lanczos"
     try:
-        run_ffmpeg(["-i", str(thumb), "-vf", "crop='min(iw,ih)':'min(iw,ih)',scale=500:500:flags=lanczos",
+        run_ffmpeg(["-i", str(thumb), "-vf", shape,
                     "-frames:v", "1", "-q:v", "3", str(out)])
         return out.read_bytes()
     except (RuntimeError, OSError):
@@ -374,6 +405,94 @@ def tag_mp3(path: Path, title: str, artist: str, album: str, no: int, total: int
         tags.add(APIC(encoding=0, mime="image/jpeg", type=3, desc="", data=cover))
     tags.update_to_v23()
     tags.save(path, v2_version=3, v1=0)  # v1=0: no old Latin-only ID3v1 tag (it can't hold Greek)
+
+
+# --------------------------------------------------------------------------
+# Videos (MP4)
+# --------------------------------------------------------------------------
+VIDEO_HEIGHTS = (480, 720, 1080, 1440, 2160, 4320)  # what can be asked for; 0 = the best the video has
+
+
+def video_lines(f: dict) -> int:
+    """1080 for a "1080p" picture. Widescreen films (1920x804) and vertical
+    videos (1080x1920) count by what they are sold as, not by their height."""
+    w, h = int(f.get("width") or 0), int(f.get("height") or 0)
+    return max(min(w, h), round(max(w, h) * 9 / 16)) if w and h else h
+
+
+def lines_label(lines: int) -> str:
+    """2160 -> '4K', 1080 -> '1080p'."""
+    if not lines:
+        return ""
+    near = min((144, 240, 360, *VIDEO_HEIGHTS), key=lambda x: abs(x - lines))
+    return {2160: "4K", 4320: "8K"}.get(near, f"{near}p")
+
+
+def pick_video(formats: list[dict], lines: int, keep_audio: bool) -> tuple[dict, dict | None]:
+    """The best picture up to the wanted size (0 = no limit), and the sound to
+    go with it (None if the picture comes with sound). `formats` are sorted
+    from worst to best by yt-dlp."""
+    pictures = [(i, f) for i, f in enumerate(formats)
+                if f.get("vcodec") != "none" and f.get("ext") != "mhtml" and f.get("protocol") != "mhtml"]
+    # Not the larger sizes that YouTube makes up itself by enlarging a small video.
+    pictures = [x for x in pictures if "AI-upscaled" not in (x[1].get("format_note") or "")] or pictures
+    if not pictures:
+        raise UserError("err_no_video")
+    sizes = {video_lines(f) for _, f in pictures}
+    best = max((x for x in sizes if not lines or x <= lines * 1.05), default=min(sizes))
+
+    def score(x: tuple[int, dict]):
+        i, f = x
+        codec = f.get("vcodec") or ""
+        # H.264 plays on every device, so it wins when it exists (YouTube has it up to 1080p).
+        return (f.get("dynamic_range") in (None, "SDR"), codec.startswith(("avc", "h264")),
+                "m3u8" not in (f.get("protocol") or ""), f.get("acodec") == "none", f.get("fps") or 0, i)
+
+    picture = max(((i, f) for i, f in pictures if video_lines(f) == best), key=score)[1]
+    if picture.get("acodec") != "none":
+        return picture, None
+    sounds = [f for f in formats if f.get("vcodec") == "none" and f.get("acodec") != "none" and f.get("ext") != "mhtml"]
+    direct = [f for f in sounds if "m3u8" not in (f.get("protocol") or "")] or sounds
+    if keep_audio:  # the sound goes in untouched, so it must be one that MP4 players know
+        direct = [f for f in direct if (f.get("acodec") or "").startswith("mp4a")] or direct
+    return picture, (direct[-1] if direct else None)
+
+
+def make_mp4(picture: Path, sound: Path | None, dst: Path, opts: dict, *, title: str = "", artist: str = "",
+             album: str = "", no: int = 0, cover: Path | None = None, duration: float = 0) -> None:
+    """Join picture and sound in an MP4. The picture is kept exactly as it is
+    on YouTube; only the sound is worked on (same volume for all)."""
+    has_sound = sound is not None
+    chain: list[str] = []
+    target = VOLUME_TARGETS.get(opts.get("volume", "off"))
+    if has_sound and target:
+        chain = [CAR_FILTER] if opts.get("car_mode") else []
+        chain += volume_filters(analyse(["-i", str(sound)], chain, False, True, duration), target)
+    inputs, maps = ["-i", str(picture)], ["-map", "0:v:0"]
+    n = 1
+    if has_sound:
+        if sound != picture:
+            inputs += ["-i", str(sound)]
+            n += 1
+        maps += ["-map", f"{n - 1}:a:0"]
+    if cover:
+        inputs += ["-i", str(cover)]
+        maps += ["-map", f"{n}:v:0"]
+    out = ["-disposition:v:1", "attached_pic", "-c:v:1", "copy"] if cover else []
+    if chain:
+        out += ["-af", ",".join(chain), "-ar", "48000"]
+    # "Copy" only works if the sound is already the kind MP4 uses; YouTube's m4a is.
+    out += ["-c:a", "copy" if not chain and sound and sound.suffix in (".m4a", ".mp4") else "aac", "-b:a", "192k"]
+    out += ["-map_metadata", "-1", "-map_chapters", "-1", "-movflags", "+faststart"]
+    for key, value in {"title": title, "artist": artist, "album": album, "track": str(no or "")}.items():
+        if value:
+            out += ["-metadata", f"{key}={value}"]
+    try:
+        run_ffmpeg([*inputs, *maps, "-c:v:0", "copy", *out, str(dst)])
+    except UserError:
+        # A kind of video that can't go in an MP4 as it is (rare, other sites): convert it.
+        run_ffmpeg([*inputs, *maps, "-c:v:0", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+                    *out, str(dst)])
 
 
 def sponsor_segments(video_id: str, duration: float) -> list[tuple[float, float]]:
@@ -487,6 +606,8 @@ class Job:
     track_total: int = 0
     duration: float = 0.0     # seconds, if known
     video_id: str = ""
+    name: str = ""            # song name to use instead of the video's title (ready-made collections)
+    fallback: str = ""        # what to search for if the video has disappeared
     parent: str = ""
     created: float = field(default_factory=time.time)
 
@@ -553,9 +674,9 @@ class UserError(RuntimeError):
 
 
 SERVER_TEXT = {
-    "el": {"name": "Τραγουδάκια", "part": "Μέρος", "playlist": "Λίστα", "pick": "Πού να αποθηκεύονται τα MP3;",
+    "el": {"name": "Τραγουδάκια", "part": "Μέρος", "trip": "Ταξίδι", "playlist": "Λίστα", "pick": "Πού να αποθηκεύονται τα MP3;",
            "close": "Φτιάχνονται ακόμα τραγούδια. Να κλείσει; Όσα δεν τελείωσαν θα χαθούν."},
-    "en": {"name": "Tragoudakia", "part": "Part", "playlist": "Playlist", "pick": "Where should the MP3s be saved?",
+    "en": {"name": "Tragoudakia", "part": "Part", "trip": "Trip", "playlist": "Playlist", "pick": "Where should the MP3s be saved?",
            "close": "Songs are still being made. Close anyway? Unfinished songs will be lost."},
 }
 
@@ -582,7 +703,7 @@ def friendly_error(err: object) -> dict:
         return M("err_private")
     if "not a bot" in low:
         return M("err_bot")
-    if "video unavailable" in low or "not available" in low:
+    if any(x in low for x in ("video unavailable", "is unavailable", "not available", "no longer available", "been removed", "been terminated")):
         return M("err_unavailable")
     if "getaddrinfo" in low or "unable to download webpage" in low or "timed out" in low:
         return M("err_network")
@@ -636,7 +757,11 @@ def resolve(job: Job) -> None:
     if job.url.startswith("ytsearch"):
         if not videos:
             raise UserError("err_search_none")
-        e = next((v for v in videos if not unavailable(v)), videos[0])
+        # For a collection's song take one of normal length, not "1 hour of songs".
+        e = next((v for v in videos if not unavailable(v) and (not job.name or 30 <= (v.get("duration") or 0) <= 900)),
+                 None if job.name else videos[0])
+        if not e:
+            raise UserError("err_search_none")
         make_track(job, e.get("url") or f"https://www.youtube.com/watch?v={e['id']}",
                    e.get("title") or e.get("id"), user_folder, user_folder,
                    duration=e.get("duration"), video_id=e.get("id"))
@@ -653,7 +778,7 @@ def resolve(job: Job) -> None:
     skip = job.opts.get("skip_done", True)
     # Numbers follow the playlist positions (unavailable videos leave a gap), so the car plays them in order.
     new = [(n, e) for n, e in enumerate(videos, 1)
-           if not unavailable(e) and not (skip and in_history(folder, e.get("id")))]
+           if not unavailable(e) and not (skip and in_history(folder, history_id(job.opts, e.get("id"))))]
     already = total - hidden - len(new)
 
     msg = M("pl_summary", songs=total - hidden, new=len(new), already=already, hidden=hidden)
@@ -663,9 +788,11 @@ def resolve(job: Job) -> None:
     pl_id = info.get("id") or ""
     if pl_id and not pl_id.startswith("RD"):
         with PLAYLISTS.lock:
-            PLAYLISTS.data[pl_id] = {"url": info.get("webpage_url") or job.url, "title": pl_title,
-                                     "folder": folder, "count": total - hidden, "new": len(new),
-                                     "updated": time.strftime("%Y-%m-%d %H:%M")}
+            video = is_video(job.opts)
+            PLAYLISTS.data[pl_id + (".mp4" if video else "")] = {
+                "url": info.get("webpage_url") or job.url, "title": pl_title, "folder": folder,
+                "count": total - hidden, "new": len(new), "updated": time.strftime("%Y-%m-%d %H:%M"),
+                **({"format": "mp4", "height": job.opts.get("height", 0)} if video else {})}
             PLAYLISTS.save()
 
     children = []
@@ -703,7 +830,8 @@ def download_track(job: Job) -> None:
     o = job.opts
     folder = job.folder
     skip = o.get("skip_done", True)
-    if skip and in_history(folder, job.video_id):
+    video = is_video(o)
+    if skip and in_history(folder, history_id(o, job.video_id)):
         update(job, status="skipped", progress=100, message=M("already_before"))
         return
 
@@ -715,9 +843,23 @@ def download_track(job: Job) -> None:
     def on_progress(d: dict) -> None:
         if d.get("status") == "downloading":
             total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
+            got = d.get("downloaded_bytes", 0)
+            if video:  # two files: the picture and the sound
+                got_of[d.get("filename")] = got
+                got, total = sum(got_of.values()), max(total, sizes["total"])
             if total:
                 update(job, status="downloading",
-                       progress=max(job.progress, min(60.0, 2 + d.get("downloaded_bytes", 0) / total * 58)))
+                       progress=max(job.progress, min(span, 2 + got / total * (span - 2))))
+
+    span = 85.0 if video else 60.0     # how much of the bar is for downloading
+    got_of: dict = {}
+    sizes = {"total": 0}
+    picked: list[dict] = []
+
+    def choose_video(ctx: dict):
+        picture, sound = pick_video(ctx["formats"], o.get("height", 0), o.get("volume") == "off")
+        picked[:] = [picture, sound] if sound else [picture]
+        return iter(picked)
 
     ydl_opts = base_opts()
     ydl_opts.update({
@@ -727,6 +869,8 @@ def download_track(job: Job) -> None:
         "writethumbnail": bool(o.get("cover", True)),
         "progress_hooks": [on_progress],
     })
+    if video:
+        ydl_opts.update(format=choose_video, outtmpl=str(tmp / "%(id)s.f%(format_id)s.%(ext)s"), writethumbnail=True)
     try:
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
             # Look the video up once, then download from that same answer.
@@ -739,10 +883,12 @@ def download_track(job: Job) -> None:
             if raw.get("_type") in ("playlist", "multi_video"):
                 raise UserError("err_is_playlist")
             vid = raw.get("id") or job.video_id
-            if skip and in_history(folder, vid):
+            if skip and in_history(folder, history_id(o, vid)):
                 update(job, status="skipped", progress=100, message=M("already_before"), video_id=vid)
                 return
             file_title, tag_title, artist, album = song_meta(raw, job)
+            if job.name:
+                file_title = tag_title = maybe_greeklish(job.name, o)
             duration = float(raw.get("duration") or job.duration or 0)
             update(job, title=file_title, video_id=vid or "", duration=duration, status="downloading", progress=2)
 
@@ -750,13 +896,28 @@ def download_track(job: Job) -> None:
             if job.track_no:
                 fname = f"{job.track_no:0{max(2, len(str(job.track_total)))}d} - {fname}"
             final = out_dir() / folder / (fname + ".mp3")
-            chapters = usable_chapters(raw) if o.get("split_chapters", True) else []
+            chapters = usable_chapters(raw) if o.get("split_chapters", True) and not video else []
+            longest = int(o.get("max_minutes") or 0)
+            if longest and duration > longest * 60 and not chapters and not job.name:
+                update(job, status="skipped", progress=100, message=M("too_long", m=round(duration / 60), max=longest))
+                return
+            if video:
+                # See which sizes it has first: the size goes in the file's name.
+                raw = ydl.process_ie_result(raw, download=False)
+                if not picked:
+                    raise UserError("err_no_video")
+                label = lines_label(video_lines(picked[0]))
+                final = out_dir() / folder / (fname + (f" ({label})" if label else "") + ".mp4")
+                sizes["total"] = sum(f.get("filesize") or f.get("filesize_approx") or 0 for f in picked)
             if final.exists() and not chapters:
                 update(job, status="skipped", progress=100, message=M("already_file"),
                        file=str(final.relative_to(out_dir())))
-                add_history(folder, vid, file_title, [final.relative_to(out_dir()).as_posix()], job.track_no)
+                add_history(folder, history_id(o, vid), file_title, [final.relative_to(out_dir()).as_posix()], job.track_no)
                 return
 
+            for place in {WORK_DIR, out_dir()} if sizes["total"] else ():
+                if shutil.disk_usage(place).free < sizes["total"] * 2 + 300_000_000:
+                    raise UserError("err_space", gb=round((sizes["total"] * 2 + 300_000_000) / 1e9, 1))
             info = ydl.process_ie_result(raw, download=True)
 
         downloads = info.get("requested_downloads") or []
@@ -764,6 +925,23 @@ def download_track(job: Job) -> None:
         if not audio or not audio.exists():
             raise UserError("err_download")
         thumb = next((p for p in tmp.iterdir() if p.suffix.lower() in (".webp", ".jpg", ".jpeg", ".png")), None)
+
+        if video:
+            update(job, status="converting", progress=88)
+            files = [Path(d["filepath"]) for d in downloads]
+            sound = files[1] if len(files) > 1 else files[0] if picked[0].get("acodec") != "none" else None
+            has_cover = make_cover(thumb, tmp, wide=True)
+            part = tmp / "out.mp4"
+            make_mp4(files[0], sound, part, o, title=tag_title, artist=artist, album=album, no=job.track_no,
+                     cover=tmp / "cover.jpg" if has_cover else None, duration=duration)
+            final.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(part), final)
+            rel = final.relative_to(out_dir()).as_posix()
+            add_history(folder, history_id(o, vid), file_title, [rel], job.track_no)
+            wanted = o.get("height", 0)
+            less = bool(wanted and video_lines(picked[0]) < wanted * .9)
+            update(job, status="done", progress=100, file=rel, message=M("done_video", file=rel, q=label, less=less))
+            return
 
         update(job, status="converting", progress=62)
         cover = make_cover(thumb, tmp) if o.get("cover", True) else None
@@ -821,17 +999,23 @@ def worker() -> None:
                     resolve(job)
                 elif job.kind == "track":
                     download_track(job)
-            except yt_dlp.utils.DownloadError as e:
-                update(job, status="error", message=friendly_error(e))
             except Exception as e:  # noqa: BLE001
-                traceback.print_exc()
-                update(job, status="error", message=friendly_error(e))
+                problem = friendly_error(e)
+                if job.fallback and problem["k"] in ("err_unavailable", "err_private", "err_age"):
+                    # A collection's video has disappeared: search for the same song instead.
+                    update(job, kind="resolve", url="ytsearch5:" + job.fallback, fallback="", status="queued", message="")
+                    QUEUE.put(job.id)
+                    continue
+                if not isinstance(e, yt_dlp.utils.DownloadError):
+                    traceback.print_exc()
+                update(job, status="error", message=problem)
 
 
 # --------------------------------------------------------------------------
 # USB sticks
 # --------------------------------------------------------------------------
-COPY = {"running": False, "done": 0, "total": 0, "copied": 0, "skipped": 0, "current": "", "error": None, "drive": "", "finished": False}
+COPY = {"running": False, "done": 0, "total": 0, "copied": 0, "skipped": 0, "current": "", "error": None, "drive": "",
+        "finished": False, "what": "all"}
 
 
 def removable_drives() -> list[dict]:
@@ -891,28 +1075,144 @@ def mac_drives() -> list[dict]:
     return drives
 
 
-def copy_to_usb(root: str) -> None:
+def copy_files(items: list[tuple[Path, str]], root: str) -> None:
+    """Copy songs to the stick, in this order: [(song, path on the stick)].
+    Many car radios play songs in the order they were copied."""
+    COPY.update(total=len(items))
+    for f, rel in items:
+        dest = Path(root) / rel
+        COPY["current"] = rel
+        if dest.exists() and dest.stat().st_size == f.stat().st_size:
+            COPY["skipped"] += 1
+        else:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(f, dest)
+            COPY["copied"] += 1
+        COPY["done"] += 1
+
+
+def start_copy(root: str, work, what: str = "all"):
+    """Run a copy in the background, unless one is already running."""
+    if COPY["running"]:
+        return jsonify(error=M("err_copy_busy")), 409
+    if root not in {d["root"] for d in removable_drives()}:
+        return jsonify(error=M("err_usb_missing")), 400
+    COPY.update(running=True, finished=False, done=0, total=0, copied=0, skipped=0, current="", error=None,
+                drive=root, what=what)
+
+    def run():
+        try:
+            work()
+        except UserError as e:
+            COPY["error"] = M(e.key, **e.args_)
+        except OSError as e:
+            full = getattr(e, "winerror", None) == 112 or e.errno == 28
+            COPY["error"] = M("usb_full") if full else M("err_other", text=str(e))
+        finally:
+            COPY.update(running=False, finished=True, current="")
+    threading.Thread(target=run, daemon=True).start()
+    return jsonify(ok=True)
+
+
+def songs_in(base: Path, kinds: tuple[str, ...] = (".mp3", ".mp4")) -> list[Path]:
+    """Songs and videos, folder by folder, in alphabetical order."""
+    return sorted((f for f in base.rglob("*") if f.suffix.lower() in kinds and f.is_file()),
+                  key=lambda p: [x.lower() for x in p.relative_to(base).parts])
+
+
+def copy_to_usb(root: str, videos: bool = False) -> None:
     src = out_dir()
+    files = songs_in(src, (".mp3", ".mp4") if videos else (".mp3",))
+    fs = next((d["fs"] for d in removable_drives() if d["root"] == root), "")
+    # A FAT32 stick can't hold a file of 4 GB or more: copy the rest, then say which.
+    big = [f for f in files if fs.upper() == "FAT32" and f.stat().st_size >= 2 ** 32 - 1]
+    copy_files([(f, str(f.relative_to(src))) for f in files if f not in big], root)
+    if big:
+        raise UserError("usb_big", name=big[0].name)
+
+
+# --------------------------------------------------------------------------
+# "Make a trip"
+# --------------------------------------------------------------------------
+TRIP = {"running": False, "done": 0, "total": 0, "songs": None, "error": None, "have": 0}
+TRIP_LOCK = threading.Lock()
+TRIP_LIST = ".tragoudakia-trip.json"  # on the stick: which files in the folder the app put there
+
+
+def song_info(path: Path) -> dict:
+    """Length and "what it sounds like" of a song, remembered for next time."""
+    rel = path.relative_to(out_dir()).as_posix()
+    size = path.stat().st_size
+    with SOUNDS.lock:
+        known = SOUNDS.data.get(rel)
+    if not known or known.get("size") != size:
+        length = MP3(path).info.length
+        try:
+            sound = trip.listen(FFMPEG, path, length)
+        except Exception:  # noqa: BLE001  (odd file: it can still be in the trip)
+            sound = None
+        known = {"size": size, "dur": round(length, 1), "sound": sound}
+        with SOUNDS.lock:
+            SOUNDS.data[rel] = known
+    folder = Path(rel).parent.as_posix()
+    return {"path": rel, "name": path.stem, "folder": "" if folder == "." else folder,
+            "dur": known["dur"], "sound": known["sound"], "size": size}
+
+
+def make_trip(files: list[Path], seconds: float, style: str) -> None:
     try:
-        # Many car radios play songs in the order they were copied, not by
-        # name, so copy folder by folder in alphabetical order.
-        files = sorted(src.rglob("*.mp3"), key=lambda p: [x.lower() for x in p.relative_to(src).parts])
-        COPY.update(total=len(files))
-        for f in files:
-            rel = f.relative_to(src)
-            dest = Path(root) / rel
-            COPY["current"] = str(rel)
-            if dest.exists() and dest.stat().st_size == f.stat().st_size:
-                COPY["skipped"] += 1
-            else:
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(f, dest)
-                COPY["copied"] += 1
-            COPY["done"] += 1
-    except OSError as e:
-        COPY["error"] = M("usb_full") if getattr(e, "winerror", None) == 112 or e.errno == 28 else M("err_other", text=str(e))
+        found: list[dict] = []
+
+        def one(f: Path) -> None:
+            try:
+                found.append(song_info(f))
+            except Exception:  # noqa: BLE001  (unreadable MP3: leave it out)
+                pass
+            TRIP["done"] += 1
+
+        with ThreadPoolExecutor(4) as pool:
+            list(pool.map(one, files))
+        with SOUNDS.lock:
+            SOUNDS.save()
+        found.sort(key=lambda x: x["path"])
+        chosen = trip.plan(found, seconds, style)
+        TRIP["have"] = round(sum(x["dur"] for x in chosen))
+        TRIP["songs"] = [{k: x[k] for k in ("path", "name", "folder", "dur", "size")} | {"energy": round(x["energy"], 2)}
+                         for x in chosen]
+    except Exception as e:  # noqa: BLE001
+        traceback.print_exc()
+        TRIP["error"] = M("err_other", text=str(e))
     finally:
-        COPY.update(running=False, finished=True, current="")
+        TRIP["running"] = False
+
+
+def copy_trip(root: str, name: str, files: list[Path]) -> None:
+    """Put the trip on the stick as a numbered folder. An earlier trip with the
+    same name is replaced, but only the files this app put there."""
+    base = safe_name(name, 40)
+    n, folder = 1, Path(root) / base
+    while folder.exists() and not (folder / TRIP_LIST).is_file() and any(folder.iterdir()):
+        n += 1
+        folder = Path(root) / f"{base} {n}"
+    marker = folder / TRIP_LIST
+    try:
+        old = [x for x in json.loads(marker.read_text(encoding="utf-8")) if isinstance(x, str)]
+    except (OSError, ValueError):
+        old = []
+    old_files = [folder / x for x in old if x.lower().endswith(".mp3") and Path(x).name == x and (folder / x).is_file()]
+    room = shutil.disk_usage(root).free + sum(f.stat().st_size for f in old_files)
+    if sum(f.stat().st_size for f in files) + 2_000_000 > room:
+        raise UserError("usb_full")
+    for f in old_files:
+        f.unlink()
+    folder.mkdir(parents=True, exist_ok=True)
+    width = max(2, len(str(len(files))))
+    names = [f"{i:0{width}d} - " + re.sub(r"^\d{1,3} - ", "", f.stem) + ".mp3" for i, f in enumerate(files, 1)]
+    marker.unlink(missing_ok=True)  # (Windows won't overwrite a hidden file)
+    marker.write_text(json.dumps(names, ensure_ascii=False), encoding="utf-8")
+    if os.name == "nt":
+        ctypes.windll.kernel32.SetFileAttributesW(str(marker), 2)  # hidden
+    copy_files([(f, f"{folder.name}/{x}") for f, x in zip(files, names)], root)
 
 
 # --------------------------------------------------------------------------
@@ -951,7 +1251,7 @@ def state():
     with LOCK:
         jobs = [asdict(JOBS[j]) for j in ORDER if j in JOBS]
     for j in jobs:
-        j.pop("opts", None)
+        j["video"] = is_video(j.pop("opts", None) or {})
     return jsonify(jobs=jobs, copy=COPY, output_dir=str(out_dir()), parallel=GATE.limit(),
                    playlists=playlists_list(), history=len(HISTORY.data),
                    ytdlp=YTDLP_VERSIONS.get("yt-dlp") or yt_dlp.version.__version__,
@@ -993,7 +1293,10 @@ def read_opts(data: dict) -> dict:
         volume = "even"
     if volume == "even" and data.get("car_mode"):  # older saved settings
         volume = "car"
+    height = int(data["height"]) if str(data.get("height", "")).isdigit() else 1080
     return {
+        "format": "mp4" if data.get("format") == "mp4" else "mp3",
+        "height": height if height in VIDEO_HEIGHTS else 0,
         "quality": str(data.get("quality", "192")),
         "cover": bool(data.get("cover", True)),
         "volume": volume,
@@ -1005,6 +1308,8 @@ def read_opts(data: dict) -> dict:
         "whole_playlist": bool(data.get("whole_playlist", False)),
         "greeklish": bool(data.get("greeklish", False)),
         "trim_silence": bool(data.get("trim_silence", True)),
+        "fade": bool(data.get("fade", False)),
+        "max_minutes": int(data["max_minutes"]) if str(data.get("max_minutes", "")).isdigit() else 0,
         "folder": safe_name(folder, 60) if folder else "",
     }
 
@@ -1070,7 +1375,8 @@ def playlists_update():
     for p in playlists_list():
         if wanted and p["id"] != wanted:
             continue
-        o = dict(opts, folder=p["folder"], whole_playlist=True, skip_done=True)
+        o = dict(opts, folder=p["folder"], whole_playlist=True, skip_done=True,
+                 format=p.get("format", "mp3"), height=p.get("height", 0))
         enqueue(new_job(kind="resolve", source=p["url"], url=p["url"], opts=o, title=p["title"], message=M("checking")))
         n += 1
     return jsonify(queued=n)
@@ -1205,12 +1511,29 @@ def open_folder():
     target = (base / rel).resolve()
     if not target.is_relative_to(base) or not target.exists():
         target = base
+    show(target)
+    return jsonify(ok=True)
+
+
+def show(target: Path) -> None:
+    """Open a folder, or a video with this computer's own player."""
     if os.name == "nt":
         os.startfile(target)  # noqa: S606
     elif sys.platform == "darwin":
         subprocess.Popen(["open", str(target)])  # noqa: S603, S607
     else:
         subprocess.Popen(["xdg-open", str(target)])  # noqa: S603, S607
+
+
+@app.post("/api/open-file")
+def open_file():
+    target = song_path(str((request.get_json(force=True) or {}).get("path", "")))
+    if not target:
+        return jsonify(error=M("err_not_found")), 404
+    try:
+        show(target)
+    except OSError as e:
+        return jsonify(error=M("err_other", text=str(e))), 500
     return jsonify(ok=True)
 
 
@@ -1218,10 +1541,11 @@ def open_folder():
 def library():
     base = out_dir()
     folders: dict[str, list] = {}
-    for f in sorted(base.rglob("*.mp3"), key=lambda p: [x.lower() for x in p.relative_to(base).parts]):
+    for f in songs_in(base):
         rel = f.relative_to(base)
         folder = rel.parent.as_posix() if str(rel.parent) != "." else ""
-        folders.setdefault(folder, []).append({"name": f.stem, "path": rel.as_posix(), "size": f.stat().st_size})
+        folders.setdefault(folder, []).append({"name": f.stem, "path": rel.as_posix(), "size": f.stat().st_size,
+                                               "video": f.suffix.lower() == ".mp4"})
     return jsonify(folders=[{"folder": k, "songs": v} for k, v in folders.items()])
 
 
@@ -1230,19 +1554,29 @@ def file(rel: str):
     return send_from_directory(out_dir(), rel)
 
 
-def song_path(rel: str) -> Path | None:
-    """A song inside the output folder, or None (never outside it)."""
+def song_path(rel: str, kinds: tuple[str, ...] = (".mp3", ".mp4")) -> Path | None:
+    """A song or video inside the output folder, or None (never outside it)."""
     base = out_dir().resolve()
     target = (base / rel).resolve()
-    if target.suffix.lower() != ".mp3" or not target.is_relative_to(base) or not target.is_file():
+    if target.suffix.lower() not in kinds or not target.is_relative_to(base) or not target.is_file():
         return None
     return target
 
 
 @app.get("/api/cover/<path:rel>")
 def cover(rel: str):
-    """The picture inside an MP3, for the song list."""
+    """The picture inside an MP3 or MP4, for the song list."""
     target = song_path(rel)
+    if target and target.suffix.lower() == ".mp4":
+        try:
+            pics = (MP4(target).tags or {}).get("covr")
+        except Exception:  # noqa: BLE001
+            pics = None
+        if not pics:
+            abort(404)
+        resp = app.response_class(bytes(pics[0]), mimetype="image/jpeg")
+        resp.headers["Cache-Control"] = "max-age=86400"
+        return resp
     try:
         pics = ID3(target).getall("APIC") if target else []
     except Exception:  # noqa: BLE001
@@ -1289,14 +1623,87 @@ def drives():
 
 @app.post("/api/usb-copy")
 def usb_copy():
-    root = str((request.get_json(force=True) or {}).get("root", ""))
-    if COPY["running"]:
-        return jsonify(error=M("err_copy_busy")), 409
-    if root not in {d["root"] for d in removable_drives()}:
-        return jsonify(error=M("err_usb_missing")), 400
-    COPY.update(running=True, finished=False, done=0, total=0, copied=0, skipped=0, current="", error=None, drive=root)
-    threading.Thread(target=copy_to_usb, args=(root,), daemon=True).start()
+    data = request.get_json(force=True) or {}
+    root, videos = str(data.get("root", "")), bool(data.get("videos"))
+    return start_copy(root, lambda: copy_to_usb(root, videos))
+
+
+@app.post("/api/trip/plan")
+def trip_plan():
+    data = request.get_json(force=True) or {}
+    try:
+        minutes = max(5, min(24 * 60, int(data.get("minutes", 60))))
+    except (TypeError, ValueError):
+        return jsonify(error=M("err_number")), 400
+    style = data.get("style") if data.get("style") in trip.STYLES else "wind_down"
+    wanted = {f or "." for f in data.get("folders") or []}  # "" = the main folder
+    base = out_dir()
+    files = [f for f in base.rglob("*.mp3") if not wanted or f.relative_to(base).parent.as_posix() in wanted]
+    if not files:
+        return jsonify(error=M("err_trip_empty")), 400
+    with TRIP_LOCK:
+        if TRIP["running"]:
+            return jsonify(ok=True)
+        TRIP.update(running=True, done=0, total=len(files), songs=None, error=None)
+    threading.Thread(target=make_trip, args=(files, minutes * 60, style), daemon=True).start()
     return jsonify(ok=True)
+
+
+@app.get("/api/trip")
+def trip_state():
+    return jsonify(TRIP)
+
+
+@app.post("/api/trip/copy")
+def trip_copy():
+    data = request.get_json(force=True) or {}
+    files = [f for f in (song_path(str(x), (".mp3",)) for x in (data.get("paths") or [])[:2000]) if f]
+    if not files:
+        return jsonify(error=M("err_trip_empty")), 400
+    name = maybe_greeklish(str(data.get("name") or "").strip() or T("trip"), {"greeklish": bool(data.get("greeklish"))})
+    root = str(data.get("root", ""))
+    return start_copy(root, lambda: copy_trip(root, name, files), "trip")
+
+
+def collections() -> list[dict]:
+    return json.loads((STATIC_DIR / "collections.json").read_text(encoding="utf-8"))
+
+
+@app.get("/api/collections")
+def collections_list():
+    """Ready-made lists of songs, and which of them are already downloaded."""
+    with HISTORY.lock:
+        have = {k.rsplit("|", 1)[-1] for k in HISTORY.data}
+    packs = collections()
+    for pack in packs:
+        for song in pack["songs"]:
+            song["have"] = song["id"] in have
+    return jsonify(collections=packs)
+
+
+@app.post("/api/collections/add")
+def collections_add():
+    data = request.get_json(force=True) or {}
+    pack = next((x for x in collections() if x["id"] == data.get("id")), None)
+    if not pack:
+        return jsonify(error=M("err_not_found")), 404
+    lang = SETTINGS.data.get("lang") if SETTINGS.data.get("lang") in ("el", "en") else "el"
+    wanted = set(data.get("songs") or [])
+    # One whole song each, with the collection's own name.
+    opts = dict(read_opts(data), split_chapters=False)
+    folder = safe_name(maybe_greeklish(pack["folder"][lang], opts), 60)
+    opts["folder"] = folder
+    # What to add to a song's name when searching for it again.
+    hint = {"el": ("παραμύθι", "τραγούδι"), "en": ("story for kids", "kids song")}[pack["lang"]][pack["kind"] != "story"]
+    n = 0
+    for song in pack["songs"]:
+        if song["id"] not in wanted:
+            continue
+        enqueue(new_job(kind="track", source=song["title"], url=f"https://www.youtube.com/watch?v={song['id']}", opts=opts,
+                        title=song["title"], name=song["title"], fallback=f"{song['title']} {hint}", folder=folder,
+                        album=folder, video_id=song["id"], duration=song["dur"]))
+        n += 1
+    return jsonify(added=n)
 
 
 def already_running() -> bool:
@@ -1360,7 +1767,6 @@ def self_test(report: str | None) -> int:
     """Check that the packaged app has everything it needs: run by the GitHub
     build on Windows and Mac before a version is published.
     Usage: Tragoudakia --selftest result.json   (exit code 0 = all good)"""
-    from mutagen.mp3 import MP3
     results: dict[str, str] = {}
     tmp = WORK_DIR / "selftest"
     shutil.rmtree(tmp, ignore_errors=True)
@@ -1396,6 +1802,17 @@ def self_test(report: str | None) -> int:
         assert -13.5 < levels["lufs"] < -9, levels
         return f"{length:.2f} s, {levels['lufs']:.1f} LUFS"
 
+    def video():
+        pic, snd, out = tmp / "pic.mp4", tmp / "snd.wav", tmp / "βίντεο.mp4"
+        run_ffmpeg(["-f", "lavfi", "-i", "testsrc=size=320x180:rate=25:duration=3", "-pix_fmt", "yuv420p", str(pic)])
+        run_ffmpeg(["-f", "lavfi", "-i", "sine=frequency=440:duration=3,volume=-25dB", "-ac", "2", str(snd)])
+        make_mp4(pic, snd, out, read_opts({"format": "mp4"}), title="Βίντεο δοκιμής", cover=tmp / "cover.jpg", duration=3)
+        m = MP4(out)
+        assert m.tags["\xa9nam"] == ["Βίντεο δοκιμής"] and m.tags["covr"], dict(m.tags)
+        levels = analyse(["-i", str(out)], [], False, True, 3)
+        assert 2.8 < m.info.length < 3.3 and -13.5 < levels["lufs"] < -9, (m.info.length, levels)
+        return f"{m.info.length:.2f} s, {levels['lufs']:.1f} LUFS"
+
     def window():
         import webview  # noqa: F401
         if sys.platform == "darwin":
@@ -1407,6 +1824,10 @@ def self_test(report: str | None) -> int:
     check("deno", lambda: tool_version(shutil.which("deno") or "deno"))
     check("yt-dlp", lambda: (__import__("yt_dlp_ejs"), yt_dlp.version.__version__)[1])
     check("song", song)
+    check("video", video)
+    check("trip", lambda: (trip.listen(FFMPEG, tmp / "long.mp3", 12)
+                           if run_ffmpeg(["-f", "lavfi", "-i", "sine=frequency=440:duration=12", str(tmp / "long.mp3")]) else None))
+    check("collections", lambda: f"{sum(len(c['songs']) for c in collections())} songs")
     check("send2trash", lambda: __import__("send2trash") and "ok")
     check("window", window)
     check("usb", lambda: f"{len(removable_drives())} drive(s)")
