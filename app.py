@@ -1318,7 +1318,13 @@ def start_server() -> None:
         selfupdate.cleanup_old()
     selfupdate.check()
     from werkzeug.serving import make_server
-    server = make_server(HOST, PORT, app, threaded=True)
+    # Python's web server looks up this computer's network name as it starts,
+    # which can take half a minute on a Mac. It isn't needed, so skip it.
+    real_getfqdn, socket.getfqdn = socket.getfqdn, lambda name="": name or HOST
+    try:
+        server = make_server(HOST, PORT, app, threaded=True)
+    finally:
+        socket.getfqdn = real_getfqdn
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
 

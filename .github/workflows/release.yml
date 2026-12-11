@@ -71,11 +71,13 @@ jobs:
 
       - name: Start the app and check its window
         run: |
+          t0=$(date +%s)
           "$APP" > app.log 2>&1 &
           for i in $(seq 90); do
             s=$(curl -s -m 2 http://127.0.0.1:8765/api/state) && [ -n "$s" ] && break
             sleep 1
           done
+          echo "::notice::${{ matrix.name }}: the app was ready after $(( $(date +%s) - t0 )) s"
           sleep 8
           echo "$s" | python -c "import json,sys; d=json.load(sys.stdin); print('version', d['app_version'], '| own window:', d['window'])"
           if [ "$RUNNER_OS" = macOS ]; then
@@ -106,28 +108,43 @@ jobs:
           import hashlib, json, os
           name = os.environ["ASSET"]
           data = open(f"upd/srv/{name}", "rb").read()
-          json.dump({"tag_name": "v99.0.0", "html_url": "http://127.0.0.1:8799/", "assets": [{
+          json.dump({"tag_name": "v99.0.0", "html_url": "http://127.0.0.1:8799/upd/srv/", "assets": [{
               "name": name, "size": len(data), "digest": "sha256:" + hashlib.sha256(data).hexdigest(),
-              "browser_download_url": f"http://127.0.0.1:8799/{name}"}]}, open("upd/srv/release.json", "w"))
+              "browser_download_url": f"http://127.0.0.1:8799/upd/srv/{name}"}]}, open("upd/srv/release.json", "w"))
           PY
-          python -m http.server 8799 --bind 127.0.0.1 --directory upd/srv > /dev/null 2>&1 &
-          for i in $(seq 20); do curl -s -m 1 http://127.0.0.1:8799/release.json > /dev/null && break; sleep 1; done
-          TRAGOUDAKIA_RELEASES_API=http://127.0.0.1:8799/release.json upd/Tragoudakia.app/Contents/MacOS/Tragoudakia > upd.log 2>&1 &
-          for i in $(seq 60); do
-            curl -s -m 2 http://127.0.0.1:8765/api/state | grep -q '"can_install":true' && break; sleep 1
+          python -c "import http.server as h, socket; socket.getfqdn = lambda n='': n; h.test(h.SimpleHTTPRequestHandler, h.ThreadingHTTPServer, port=8799, bind='127.0.0.1')" > /dev/null 2>&1 &
+          # (that serves the current folder, so the addresses below start with upd/srv/)
+          base=http://127.0.0.1:8799/upd/srv
+          for i in $(seq 60); do curl -sf -m 1 $base/release.json > /dev/null && break; sleep 1; done
+          inode=$(stat -f %i upd/Tragoudakia.app)
+          TRAGOUDAKIA_RELEASES_API=$base/release.json upd/Tragoudakia.app/Contents/MacOS/Tragoudakia > upd.log 2>&1 &
+          old=$!
+          for i in $(seq 90); do
+            s=$(curl -s -m 2 http://127.0.0.1:8765/api/state || true)
+            case "$s" in *'"can_install":true'*) break;; esac
+            sleep 1
           done
-          curl -s -m 5 http://127.0.0.1:8765/api/state | python -c "import json,sys; print(json.load(sys.stdin)['app_update'])"
+          case "$s" in *'"can_install":true'*) ;; *) echo "::error::the app did not see the new version: ${s:0:300}"; cat upd.log; exit 1;; esac
           curl -s -H "X-App: 1" -H "Content-Type: application/json" -d '{}' http://127.0.0.1:8765/api/app-update; echo
-          sleep 5
-          for i in $(seq 60); do
-            ps ax | grep -v grep | grep -q -- "--after-update" && curl -s -m 2 http://127.0.0.1:8765/api/state > /dev/null && break; sleep 1
+          # Wait for all of: old program gone, new one running and answering, old app deleted, new app in place.
+          t0=$(date +%s)
+          for i in $(seq 120); do
+            missing=""
+            if kill -0 $old 2> /dev/null; then missing="$missing [old program still running]"; fi
+            pgrep -f -- "Tragoudakia --after-update" > /dev/null || missing="$missing [new program not running]"
+            curl -sf -m 2 http://127.0.0.1:8765/api/state > /dev/null || missing="$missing [app not answering]"
+            [ ! -e upd/Tragoudakia.old.app ] || missing="$missing [old app not deleted]"
+            [ "$(stat -f %i upd/Tragoudakia.app 2> /dev/null)" != "$inode" ] || missing="$missing [app not replaced]"
+            [ -z "$missing" ] && break
+            sleep 1
           done
-          sleep 5
-          ps ax | grep -v grep | grep Tragoudakia || true
+          pgrep -fl Tragoudakia || true
           ls -la upd
-          ps ax | grep -v grep | grep -q -- "Tragoudakia.app/Contents/MacOS/Tragoudakia --after-update" || { echo "the new version did not start"; cat upd.log; exit 1; }
-          [ ! -e upd/Tragoudakia.old.app ] || { echo "the old version was not removed"; exit 1; }
-          echo "Self-update works"
+          if [ -n "$missing" ]; then
+            echo "::error::self-update:$missing. $(curl -s -m 2 http://127.0.0.1:8765/api/state | head -c 400 || true)"
+            tail -50 upd.log; exit 1
+          fi
+          echo "::notice::${{ matrix.name }}: self-update works, $(( $(date +%s) - t0 )) s"
           pkill -f Tragoudakia.app || true
 
       - uses: actions/upload-artifact@v5
