@@ -78,12 +78,21 @@ jobs:
             sleep 1
           done
           echo "::notice::${{ matrix.name }}: the app was ready after $(( $(date +%s) - t0 )) s"
-          sleep 8
+          if [ "$RUNNER_OS" = macOS ]; then
+            # The server answers a little before the window is there: give it up to a minute.
+            for i in $(seq 60); do
+              s=$(curl -s -m 2 http://127.0.0.1:8765/api/state || true)
+              case "$s" in *'"window":true'*) grep -q "GET /api/drives" app.log && break;; esac
+              sleep 1
+            done
+          else
+            sleep 8
+          fi
           echo "$s" | python -c "import json,sys; d=json.load(sys.stdin); print('version', d['app_version'], '| own window:', d['window'])"
           if [ "$RUNNER_OS" = macOS ]; then
             cat app.log
             echo "$s" | python -c "import json,sys; assert json.load(sys.stdin)['window'], 'no window'"
-            grep -q "GET /api/drives" app.log || { echo "the page did not load in the window"; exit 1; }
+            grep -q "GET /api/drives" app.log || { echo "::error::the page did not load in the window"; exit 1; }
             pkill -f Tragoudakia.app || true
           else
             taskkill //IM Tragoudakia.exe //F || true
