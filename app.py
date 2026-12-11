@@ -31,6 +31,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+import discover
 import selfupdate
 import trip
 import updater
@@ -60,6 +61,7 @@ SETTINGS_FILE = DATA_DIR / "settings.json"
 HISTORY_FILE = DATA_DIR / "history.json"
 PLAYLISTS_FILE = DATA_DIR / "playlists.json"
 SOUNDS_FILE = DATA_DIR / "sounds.json"
+FOUND_FILE = DATA_DIR / "found.json"
 WORK_DIR = DATA_DIR / ".work"
 UPDATES_DIR = DATA_DIR / "updates"
 HOST = "127.0.0.1"
@@ -110,6 +112,8 @@ HISTORY = JsonStore(HISTORY_FILE)
 PLAYLISTS = JsonStore(PLAYLISTS_FILE)
 # song path -> {"size", "dur", "sound"}: what each song sounds like, for "Make a trip".
 SOUNDS = JsonStore(SOUNDS_FILE)
+# What discover.py learned about songs: which video it is, whether it has swearing.
+FOUND = JsonStore(FOUND_FILE)
 
 
 def out_dir() -> Path:
@@ -1665,20 +1669,64 @@ def trip_copy():
     return start_copy(root, lambda: copy_trip(root, name, files), "trip")
 
 
+# Songs found for each collection since the app opened: {"clean", "songs"}.
+FOUND_SONGS: dict[str, dict] = {}
+FIND_LOCK = threading.Lock()
+discover.setup(base_opts, lambda title: display_title(title, {}), greeklish, FOUND.data, FOUND.save)
+
+
 def collections() -> list[dict]:
     return json.loads((STATIC_DIR / "collections.json").read_text(encoding="utf-8"))
+
+
+def sources() -> dict:
+    """Where discover.py looks for each collection's new songs."""
+    return json.loads((STATIC_DIR / "sources.json").read_text(encoding="utf-8"))
+
+
+def downloaded_ids() -> set[str]:
+    with HISTORY.lock:
+        return {k.rsplit("|", 1)[-1] for k in HISTORY.data}
 
 
 @app.get("/api/collections")
 def collections_list():
     """Ready-made lists of songs, and which of them are already downloaded."""
-    with HISTORY.lock:
-        have = {k.rsplit("|", 1)[-1] for k in HISTORY.data}
+    have = downloaded_ids()
     packs = collections()
     for pack in packs:
+        found = FOUND_SONGS.get(pack["id"], {})
+        pack["live"] = not pack["songs"]   # no songs of its own: they are found when it's opened
+        pack["clean"] = found.get("clean")
+        pack["songs"] = [dict(x, new=True) for x in found.get("songs", [])] + pack["songs"]
         for song in pack["songs"]:
             song["have"] = song["id"] in have
     return jsonify(collections=packs)
+
+
+@app.post("/api/collections/find")
+def collections_find():
+    """Looks for songs that aren't in the collection yet."""
+    data = request.get_json(force=True) or {}
+    pack = next((x for x in collections() if x["id"] == data.get("id")), None)
+    if not pack:
+        return jsonify(error=M("err_not_found")), 404
+    pid, clean, live = pack["id"], bool(data.get("clean")), not pack["songs"]
+    with FIND_LOCK:
+        before = FOUND_SONGS.get(pid)
+        if not before or before["clean"] != clean:
+            before = {"clean": clean, "songs": []}
+        listed = before["songs"] + pack["songs"]
+        have = {x.split(".")[0] for x in downloaded_ids()} | {x["id"] for x in listed}
+        try:
+            songs = discover.find(pid, sources(), count=24 if live else 12, clean=clean, have=have,
+                                  shown=[x["title"] for x in listed])
+        except Exception as e:
+            return jsonify(error=friendly_error(e)), 502
+        if not songs and not discover.reachable():
+            return jsonify(error=M("err_network")), 502
+        FOUND_SONGS[pid] = {"clean": clean, "songs": songs + before["songs"]}
+    return jsonify(found=len(songs))
 
 
 @app.post("/api/collections/add")
@@ -1689,18 +1737,20 @@ def collections_add():
         return jsonify(error=M("err_not_found")), 404
     lang = SETTINGS.data.get("lang") if SETTINGS.data.get("lang") in ("el", "en") else "el"
     wanted = set(data.get("songs") or [])
-    # One whole song each, with the collection's own name.
-    opts = dict(read_opts(data), split_chapters=False)
+    opts = dict(read_opts(data), split_chapters=False)   # one whole song each
     folder = safe_name(maybe_greeklish(pack["folder"][lang], opts), 60)
     opts["folder"] = folder
     # What to add to a song's name when searching for it again.
     hint = {"el": ("παραμύθι", "τραγούδι"), "en": ("story for kids", "kids song")}[pack["lang"]][pack["kind"] != "story"]
+    if pack.get("age", "kids") != "kids":
+        hint = ""
     n = 0
-    for song in pack["songs"]:
+    for song in FOUND_SONGS.get(pack["id"], {}).get("songs", []) + pack["songs"]:
         if song["id"] not in wanted:
             continue
         enqueue(new_job(kind="track", source=song["title"], url=f"https://www.youtube.com/watch?v={song['id']}", opts=opts,
-                        title=song["title"], name=song["title"], fallback=f"{song['title']} {hint}", folder=folder,
+                        title=song["title"], name=song["title"],
+                        fallback=f"{song['title']} {hint}".strip(), folder=folder,
                         album=folder, video_id=song["id"], duration=song["dur"]))
         n += 1
     return jsonify(added=n)
@@ -1828,6 +1878,7 @@ def self_test(report: str | None) -> int:
     check("trip", lambda: (trip.listen(FFMPEG, tmp / "long.mp3", 12)
                            if run_ffmpeg(["-f", "lavfi", "-i", "sine=frequency=440:duration=12", str(tmp / "long.mp3")]) else None))
     check("collections", lambda: f"{sum(len(c['songs']) for c in collections())} songs")
+    check("sources", lambda: f"{len([sources()[c['id']] for c in collections()])} collections")
     check("send2trash", lambda: __import__("send2trash") and "ok")
     check("window", window)
     check("usb", lambda: f"{len(removable_drives())} drive(s)")

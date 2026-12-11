@@ -178,6 +178,10 @@ applyLook();
   .seg { display: inline-flex; background: var(--soft); border: 1px solid var(--line); border-radius: 20px; padding: 2px; margin-right: 4px; }
   .seg button { background: none; padding: 2px 10px; border-radius: 20px; font-size: .8rem; color: var(--muted); }
   .seg button.on { background: var(--blue); color: #fff; }
+  .line .new { background: var(--blue); color: #fff; border-radius: 8px; font-size: .7rem; padding: 0 6px; white-space: nowrap; }
+  .line .rude { border: 1px solid var(--muted); color: var(--muted); border-radius: 4px; font-size: .68rem; padding: 0 4px; }
+  .packs .brk { flex-basis: 100%; height: 0; }
+  #packBusy { padding: 18px 10px; text-align: center; }
   .pill { background: var(--soft); border: 1px solid var(--line); border-radius: 20px; padding: 4px 11px; font-size: .85rem; }
   .pill.on { background: var(--blue); border-color: var(--blue); color: #fff; }
   .pills { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -381,7 +385,9 @@ applyLook();
 <dialog id="pack">
   <div class="dlg-head"><h2 id="packName"></h2><button class="small" data-close data-i="close"></button></div>
   <div class="dlg-body"><div class="row"><span class="hint" id="packHint"></span><span class="spacer"></span>
-      <button class="small" id="packAll"></button></div>
+      <button class="small" id="packMore"></button><button class="small" id="packAll"></button></div>
+    <label class="opt" id="packCleanBox" hidden><input type="checkbox" id="packClean"><span id="packCleanText"></span></label>
+    <div class="hint" id="packBusy" hidden></div>
     <div class="list" id="packSongs" style="margin-top:8px"></div></div>
   <div class="dlg-foot"><span class="muted" id="packSum"></span><span class="spacer"></span>
     <button class="primary" id="packGet"></button></div>
@@ -538,7 +544,12 @@ const I18N = {
     help6: "Βίντεο με περιορισμό ηλικίας και ιδιωτικά βίντεο δεν κατεβαίνουν.",
     version: a => `Τραγουδάκια ${a.app} · YouTube downloader ${a.yt}` + (a.upd ? ` · έτοιμη ενημέρωση ${a.upd}, μπαίνει στο επόμενο άνοιγμα` : ""),
     packs: "Έτοιμες συλλογές:", packs_el: "Ελληνικά", packs_en: "Αγγλικά", packs_all: "Όλα", packs_lang: "Γλώσσα τραγουδιών", pack_hint: "Διάλεξε ποια θέλεις. Με το ▶ το βλέπεις πρώτα στο YouTube.",
-    pack_have: "✓ το έχεις", pack_all: "Όλα", pack_none: "Κανένα",
+    packs_ages: "Ηλικία", packs_kids: "🧸 Παιδιά", packs_teens: "🎧 Έφηβοι", packs_adults: "🎶 Ενήλικες",
+    pack_more: "🔄 Φέρε καινούργια", pack_more_tip: "Ψάχνει στο YouTube για τραγούδια που δεν έχεις",
+    pack_busy: "Ψάχνω τραγούδια… μπορεί να πάρει μέχρι μισό λεπτό.", pack_found: a => a.n === 1 ? "Βρέθηκε 1 καινούργιο" : `Βρέθηκαν ${a.n} καινούργια`,
+    pack_nothing: "Δεν βρήκα άλλα καινούργια τώρα. Δοκίμασε ξανά σε λίγες μέρες.", pack_empty: "Δεν βρέθηκαν τραγούδια. Δοκίμασε ξανά σε λίγο.",
+    pack_clean: "Χωρίς βρισιές", pack_clean_tip: "Αφήνει έξω τα τραγούδια που είναι σημειωμένα ότι έχουν βρισιές. Μπορεί να ξεφύγει κάποιο.",
+    pack_new: "νέο", pack_rude: "Έχει βρισιές", pack_have: "✓ το έχεις", pack_all: "Όλα", pack_none: "Κανένα",
     pack_sum: a => a.n ? `${songs.el(a.n)} · περίπου ${span(a.s)}` : "Δεν διάλεξες κανένα",
     pack_get: a => `⬇ Κατέβασε ${a.video ? films.el(a.n) + " (MP4)" : songs.el(a.n)}`,
     pack_started: a => `Κατεβαίνουν: ${a.video ? films.el(a.n) : songs.el(a.n)}`,
@@ -671,7 +682,12 @@ const I18N = {
     help6: "Age-restricted and private videos can't be downloaded.",
     version: a => `Tragoudakia ${a.app} · YouTube downloader ${a.yt}` + (a.upd ? ` · update ${a.upd} ready, used the next time you open the app` : ""),
     packs: "Ready-made collections:", packs_el: "Greek", packs_en: "English", packs_all: "All", packs_lang: "Language of the songs", pack_hint: "Pick the ones you want. Press ▶ to watch one on YouTube first.",
-    pack_have: "✓ you have it", pack_all: "All", pack_none: "None",
+    packs_ages: "Age", packs_kids: "🧸 Kids", packs_teens: "🎧 Teens", packs_adults: "🎶 Adults",
+    pack_more: "🔄 Find new songs", pack_more_tip: "Looks on YouTube for songs you don't have",
+    pack_busy: "Looking for songs… this can take up to half a minute.", pack_found: a => a.n === 1 ? "Found 1 new song" : `Found ${a.n} new songs`,
+    pack_nothing: "No more new songs right now. Try again in a few days.", pack_empty: "No songs found. Try again in a little while.",
+    pack_clean: "No swearing", pack_clean_tip: "Leaves out songs marked as having swearing. One may still slip through.",
+    pack_new: "new", pack_rude: "Has swearing", pack_have: "✓ you have it", pack_all: "All", pack_none: "None",
     pack_sum: a => a.n ? `${songs.en(a.n)} · about ${span(a.s)}` : "None picked",
     pack_get: a => `⬇ Download ${a.video ? films.en(a.n) + " (MP4)" : songs.en(a.n)}`,
     pack_started: a => `Downloading ${a.video ? films.en(a.n) : songs.en(a.n)}`,
@@ -819,7 +835,7 @@ function showFormat() {
 }
 $("format").onchange = $("height").onchange = showFormat;
 OPT_IDS.forEach(id => $(id).addEventListener("change", () => { opts(); showRadio(); }));
-$("resetOpts").onclick = () => { setOpts(DEFAULTS); $("format").value = "mp3"; localStorage.removeItem("packs_lang"); opts(); showRadio(); showFormat(); renderPacks(); Object.assign(UI, UI_DEFAULTS); saveUI(); };
+$("resetOpts").onclick = () => { setOpts(DEFAULTS); $("format").value = "mp3"; ["packs_lang", "packs_age", "packs_clean"].forEach(k => localStorage.removeItem(k)); opts(); showRadio(); showFormat(); renderPacks(); Object.assign(UI, UI_DEFAULTS); saveUI(); };
 
 // "My car radio": one choice that sets cover, Greeklish and quality together.
 const RADIOS = { modern: { cover: true, greeklish: false, quality: "192" }, greek: { cover: true, greeklish: true, quality: "192" },
@@ -1210,34 +1226,76 @@ async function loadPacks() {
   try { PACKS = (await api("/api/collections")).collections; } catch (e) { return; }
   renderPacks();
 }
+const AGES = ["kids", "teens", "adults"];
+const ageOf = p => p.age || "kids";
+const packsAge = () => AGES.includes(localStorage.getItem("packs_age")) ? localStorage.getItem("packs_age") : "kids";
+// "No swearing" is on for teenagers until somebody turns it off.
+const cleanSaved = () => JSON.parse(localStorage.getItem("packs_clean") || "{}");
+const wantClean = p => ageOf(p) === "kids" ? false : (cleanSaved()[ageOf(p)] ?? ageOf(p) === "teens");
+let FINDING = null;  // the collection we're looking up songs for
 function renderPacks() {
   // What suits the season comes first: carols around Christmas, the sea in summer.
   const m = new Date().getMonth();
   const rank = p => p.id.endsWith("christmas") ? (m >= 10 || m === 0 ? -1 : 9) : p.id === "summer" ? (m >= 5 && m <= 7 ? -1 : 8) : 0;
   // The songs' language follows the app's language, until another one is picked.
   const want = localStorage.getItem("packs_lang") || lang;
-  const list = PACKS.filter(p => want === "all" || p.lang === want).sort((a, b) => rank(a) - rank(b));
-  $("packs").innerHTML = PACKS.length ? `<span class="lead">${esc(t("packs"))}</span><span class="seg" role="group" aria-label="${esc(t("packs_lang"))}">`
-    + ["el", "en", "all"].map(k => `<button data-packs-lang="${k}" class="${k === want ? "on" : ""}" aria-pressed="${k === want}">${esc(t("packs_" + k))}</button>`).join("")
-    + "</span>" + list.map(p =>
-    `<button class="pill" data-pack="${esc(p.id)}">${p.icon} ${esc(p.name[lang])}</button>`).join("") : "";
+  const age = packsAge();
+  const list = PACKS.filter(p => ageOf(p) === age && (want === "all" || p.lang === want)).sort((a, b) => rank(a) - rank(b));
+  const seg = (what, label, keys, on) => `<span class="seg" role="group" aria-label="${esc(t(label))}">`
+    + keys.map(k => `<button data-${what}="${k}" class="${k === on ? "on" : ""}" aria-pressed="${k === on}">${esc(t("packs_" + k))}</button>`).join("") + "</span>";
+  $("packs").innerHTML = PACKS.length ? `<span class="lead">${esc(t("packs"))}</span>`
+    + seg("packs-lang", "packs_lang", ["el", "en", "all"], want) + seg("packs-age", "packs_ages", AGES, age) + `<span class="brk"></span>`
+    + list.map(p => `<button class="pill" data-pack="${esc(p.id)}">${esc(p.icon)} ${esc(p.name[lang])}</button>`).join("") : "";
   if (PACK && $("pack").open) renderPack();
 }
 $("packs").addEventListener("click", async e => {
   const l = e.target.closest("[data-packs-lang]");
   if (l) { localStorage.setItem("packs_lang", l.dataset.packsLang); renderPacks(); return; }
+  const a = e.target.closest("[data-packs-age]");
+  if (a) { localStorage.setItem("packs_age", a.dataset.packsAge); renderPacks(); return; }
   const b = e.target.closest("[data-pack]"); if (!b) return;
   const id = b.dataset.pack;
   await loadPacks();  // refreshes which ones are already downloaded
   PACK = PACKS.find(p => p.id === id);
-  PICKED = new Set(PACK.songs.filter(x => !x.have).map(x => x.id));
+  // Our own songs start picked. The ones found on YouTube wait for someone to choose them.
+  PICKED = new Set(PACK.songs.filter(x => !x.have && !x.new).map(x => x.id));
   renderPack(); $("pack").showModal();
+  if (PACK.live && (!PACK.songs.length || PACK.clean !== wantClean(PACK))) findSongs();
 });
+async function findSongs() {
+  const id = PACK.id, clean = wantClean(PACK);
+  if (FINDING) return;
+  FINDING = id; renderPack();
+  let found = null;
+  try { found = (await api("/api/collections/find", { id, clean })).found; } catch (e) { toast(e.message, "bad"); }
+  FINDING = null;
+  await loadPacks();
+  if (!PACK || !$("pack").open) return;
+  PACK = PACKS.find(p => p.id === PACK.id);
+  for (const x of [...PICKED]) if (!PACK.songs.some(y => y.id === x)) PICKED.delete(x);
+  renderPack();
+  if (PACK.id !== id) { if (PACK.live && !PACK.songs.length) findSongs(); return; }
+  if (PACK.live && wantClean(PACK) !== clean) { findSongs(); return; }  // the switch changed meanwhile
+  if (found !== null) toast(found ? t("pack_found", { n: found }) : t(PACK.songs.length ? "pack_nothing" : "pack_empty"));
+  if (found) $("pack").querySelector(".dlg-body").scrollTop = 0;
+}
+$("packMore").onclick = findSongs;
+$("packClean").onchange = () => {
+  localStorage.setItem("packs_clean", JSON.stringify({ ...cleanSaved(), [ageOf(PACK)]: $("packClean").checked }));
+  findSongs();
+};
 function renderPack() {
   $("packName").textContent = `${PACK.icon} ${PACK.name[lang]}`;
   $("packHint").textContent = t("pack_hint");
+  const busy = FINDING !== null;
+  $("packBusy").hidden = !busy; $("packBusy").textContent = t("pack_busy");
+  $("packMore").textContent = t("pack_more"); $("packMore").title = t("pack_more_tip"); $("packMore").disabled = busy;
+  $("packCleanBox").hidden = ageOf(PACK) === "kids"; $("packCleanBox").title = t("pack_clean_tip");
+  $("packCleanText").textContent = t("pack_clean");
+  $("packClean").checked = wantClean(PACK); $("packClean").disabled = busy;
+  $("packSongs").hidden = !PACK.songs.length;
   $("packSongs").innerHTML = PACK.songs.map(x => `<label class="line"><input type="checkbox" data-id="${esc(x.id)}" ${PICKED.has(x.id) ? "checked" : ""}>
-      <span class="n">${esc(x.title)}</span>${x.have ? `<span class="have">${esc(t("pack_have"))}</span>` : ""}<span class="d">${fmtDur(x.dur)}</span>
+      <span class="n" title="${esc(x.title)}">${esc(x.title)}</span>${x.e ? `<span class="rude" title="${esc(t("pack_rude"))}">E</span>` : ""}${x.new && !PACK.live ? `<span class="new">${esc(t("pack_new"))}</span>` : ""}${x.have ? `<span class="have">${esc(t("pack_have"))}</span>` : ""}<span class="d">${fmtDur(x.dur)}</span>
       <a class="link" href="https://www.youtube.com/watch?v=${esc(x.id)}" target="_blank" rel="noopener" title="${esc(t("watch"))}">▶</a></label>`).join("");
   packSum();
 }
@@ -1246,7 +1304,8 @@ function packSum() {
   $("packSum").textContent = t("pack_sum", { n: on.length, s: on.reduce((a, x) => a + x.dur, 0) });
   $("packGet").textContent = t("pack_get", { n: on.length, video: wantVideo() });
   $("packGet").disabled = !on.length;
-  $("packAll").textContent = t(on.length === PACK.songs.length ? "pack_none" : "pack_all");
+  $("packAll").textContent = t(on.length && on.length === PACK.songs.length ? "pack_none" : "pack_all");
+  $("packAll").disabled = !PACK.songs.length;
 }
 $("packSongs").addEventListener("change", e => {
   e.target.checked ? PICKED.add(e.target.dataset.id) : PICKED.delete(e.target.dataset.id); packSum();

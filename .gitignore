@@ -10,6 +10,7 @@ settings.json
 history.json
 playlists.json
 sounds.json
+found.json
 *.tmp
 *.mp3
 *.mp4

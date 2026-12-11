@@ -33,6 +33,7 @@
 - 📋 **Λίστες που μεγαλώνουν**: πρόσθεσε τραγούδια στη λίστα σου στο YouTube και η εφαρμογή κατεβάζει μόνο τα καινούργια.
 - 🧳 **Φτιάξε ταξίδι**: λες «2 ώρες» και διαλέγει τραγούδια που κρατάνε τόσο, ζωηρά στην αρχή και ήρεμα στο τέλος.
 - 🎄 **Έτοιμες συλλογές** με ένα κλικ: κάλαντα, παιδικά, νανουρίσματα, παραμύθια, τραγούδια από ταινίες και άλλα, στα ελληνικά ή στα αγγλικά.
+- 🔥 **Συλλογές για εφήβους και ενήλικες**: τα τρεντ της εποχής, ποπ, ραπ, λαϊκά, νησιώτικα, ροκ, μιξ… και κουμπί **🔄 Φέρε καινούργια** σε όλες.
 - 🚗 **Αντιγραφή στο USB** με τη σωστή σειρά. Όσα υπάρχουν ήδη στο στικάκι παραλείπονται.
 - ▶️ **Ακούς** τα τραγούδια μέσα στην εφαρμογή και **σβήνεις** όσα δεν θέλεις.
 - 🌐 Όλη η εφαρμογή στα **ελληνικά ή στα αγγλικά** (ΕΛ / EN πάνω δεξιά).
@@ -90,6 +91,12 @@
 **Έτοιμες συλλογές:** κάτω από το κουτί της αναζήτησης. Πάτα μία (π.χ. 🎄 Χριστούγεννα & κάλαντα), ξετσέκαρε όσα
 δεν θέλεις και πάτα **Κατέβασε**. Κάθε συλλογή μπαίνει σε δικό της φάκελο. Με τα **Ελληνικά / Αγγλικά / Όλα** διαλέγεις τη γλώσσα των τραγουδιών
 (στην αρχή ακολουθεί τη γλώσσα της εφαρμογής).
+
+**Παιδιά / Έφηβοι / Ενήλικες:** δίπλα στη γλώσσα διαλέγεις ηλικία. Των εφήβων και των ενηλίκων δεν έχουν σταθερά τραγούδια: βρίσκονται
+τη στιγμή που τις ανοίγεις (λίστα με τα πιο δημοφιλή της ημέρας και λίστες του YouTube). Είναι ξετσεκαρισμένα για να διαλέξεις· με το ▶ τα ακούς πρώτα.
+
+- **🔄 Φέρε καινούργια:** προσθέτει τραγούδια που δεν έχεις. Στις παιδικές ψάχνει **μόνο** σε συγκεκριμένα παιδικά κανάλια.
+- **Χωρίς βρισιές:** αφήνει έξω όσα είναι σημειωμένα ότι έχουν βρισιές. Στους εφήβους είναι ήδη αναμμένο. Μπορεί να ξεφύγει κάποιο.
 
 **🚗 Φτιάξε ταξίδι:** το κουμπί είναι δίπλα στο USB.
 1. Διάλεξε **πόση ώρα** είναι η διαδρομή, τι **διάθεση** θέλεις και από ποιους **φακέλους**.
@@ -210,6 +217,7 @@ to a **USB stick** in one click. The whole app is available in **English and Gre
 - 📋 **Growing playlists**: add songs to your playlist on YouTube and the app downloads only the new ones.
 - 🧳 **Make a trip**: say "2 hours" and it picks songs that last that long, lively first and calm at the end.
 - 🎄 **Ready-made collections** in one click: carols, kids' songs, lullabies, fairy tales, movie songs and more, in English or Greek.
+- 🔥 **Collections for teens and adults**: what's trending now, pop, rap, Greek folk, rock, mixes… with a **🔄 Find new songs** button in every one.
 - 🚗 **Copy to USB** in the right order; songs already on the stick are skipped.
 - ▶️ **Listen** to songs inside the app and **delete** the ones you don't want.
 - 🔄 **Updates itself**: when a new version is out, press **Update now**.
@@ -256,6 +264,12 @@ click **More info → Run anyway** (the app has no paid code-signing certificate
 **Ready-made collections:** under the search box. Press one (e.g. 🎄 Christmas carols), untick what you don't want and
 press **Download**. Each collection gets its own folder. **Greek / English / All** picks the language of the songs (at first it follows
 the app's language).
+
+**Kids / Teens / Adults:** next to the language you pick an age. The teens' and adults' collections have no fixed songs: they are found when you
+open one (today's most played songs and YouTube playlists). They come unticked, so you choose; press ▶ to hear one first.
+
+- **🔄 Find new songs:** adds songs you don't have. For kids it looks **only** in certain children's channels.
+- **No swearing:** leaves out songs marked as having swearing. For teens it's already on. One may still slip through.
 
 **🚗 Make a trip:** the button next to the USB stick. Choose how long the drive is, the mood and the folders, then press
 **Pick songs**. The app listens to your songs (a few seconds, the first time only) to tell lively ⚡ from calm 🌙 ones.
@@ -319,6 +333,7 @@ inside a [pywebview](https://pywebview.flowrl.com) window (Edge WebView2 on Wind
 [FFmpeg](https://ffmpeg.org) (via imageio-ffmpeg) measures loudness (EBU R128), trims silence and encodes,
 [mutagen](https://mutagen.readthedocs.io) writes ID3v2.3 UTF-16 tags (what car radios read best).
 [trip.py](trip.py) picks the songs of a trip; [static/collections.json](static/collections.json) holds the ready-made collections.
+[discover.py](discover.py) finds new songs for them, in the places listed in [static/sources.json](static/sources.json).
 [updater.py](updater.py) keeps yt-dlp current inside the packaged app; [selfupdate.py](selfupdate.py) updates the app
 from GitHub releases. Text is translated in the page (`I18N` in index.html); the server sends message keys.
 
@@ -328,8 +343,8 @@ from GitHub releases. Text is translated in the page (`I18N` in index.html); the
 
 **Release:** raise `APP_VERSION` in [version.py](version.py), commit, then
 ```
-git tag v1.2.0
-git push origin main v1.2.0
+git tag v1.3.0
+git push origin main v1.3.0
 ```
 [GitHub Actions](.github/workflows/release.yml) builds Windows + Mac (Apple Silicon and Intel), runs the self-test,
 checks that the window opens and that the Mac self-update works, then publishes the release with
