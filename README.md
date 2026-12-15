@@ -352,3 +352,5 @@ checks that the window opens and that the Mac self-update works, then publishes 
 same builds and tests without publishing.
 
 **Thanks to** yt-dlp, FFmpeg, SponsorBlock, pywebview, mutagen, Flask, deno, PyInstaller and send2trash.
+
+**Licence:** [MIT](LICENSE). The ready-made apps also bundle the tools above under their own licences: see [third-party notices](THIRD-PARTY-NOTICES.md).
