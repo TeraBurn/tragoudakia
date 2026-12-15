@@ -70,20 +70,22 @@
 
 ### Πώς το χρησιμοποιώ
 1. **Γράψε ένα τραγούδι** στο κουτί και πάτα **Enter**. Στα αποτελέσματα πάτα **+ Πρόσθεσε** σε όποιο θέλεις
-   (με το ▶ το βλέπεις πρώτα στο YouTube).
-2. Ή **επικόλλησε συνδέσμους YouTube**, έναν σε κάθε γραμμή (βίντεο ή λίστες), και πάτα **Πάρε τα MP3**.
+   (με το ▶ το ακούς πρώτα μέσα στην εφαρμογή, με το ↗ το βλέπεις στο YouTube).
+2. Ή **αντίγραψε έναν σύνδεσμο από το YouTube**: η εφαρμογή τον πιάνει μόνη της και ρωτάει αν θέλεις να τον κατεβάσει.
+   Μπορείς και να τον σύρεις πάνω στο παράθυρο, ή να **επικολλήσεις συνδέσμους**, έναν σε κάθε γραμμή (βίντεο ή λίστες), και να πατήσεις **Πάρε τα MP3**.
    Μπορείς να γράψεις και **πολλά ονόματα τραγουδιών**, ένα σε κάθε γραμμή (Shift+Enter για νέα γραμμή):
    για το καθένα κατεβαίνει το πρώτο αποτέλεσμα.
 3. Στο **Αποθήκευση σε 📁** διαλέγεις σε ποιον φάκελο του υπολογιστή πάνε. Δίπλα, προαιρετικά, γράψε όνομα
    για **νέο φάκελο** (π.χ. «Παιδικά») και φτιάχνεται μόνος του. Στις έτοιμες συλλογές αλλάζεις το όνομα στο παράθυρό τους.
-4. Βάλε το **USB στικάκι** και πάτα **Αντιγραφή όλων στο USB**. Πριν το βγάλεις, κάνε «Εξαγωγή»
-   (Windows) ή πάτα ⏏ στο Finder (Mac).
+4. Όταν τελειώσουν, η εφαρμογή σου το λέει (με ένα απαλό «ντιν», και στα Windows αναβοσβήνει το κουμπί της κάτω στη γραμμή).
+   Βάλε το **USB στικάκι** και πάτα **Αντιγραφή όλων στο USB**. Πριν το βγάλεις, πάτα **⏏ Ασφαλής αφαίρεση**.
 
 <p align="center"><img src="docs/search-el.png" width="780" alt="Αναζήτηση τραγουδιών"></p>
 
 - Οι **λίστες** μπαίνουν σε δικό τους φάκελο, αριθμημένες (`01 - …`, `02 - …`) για να παίζουν με τη σειρά.
 - Τα τραγούδια αποθηκεύονται στο **Μουσική › Τραγουδάκια** (αλλάζει από τις Ρυθμίσεις).
-- Στο «Τα τραγούδια σου» πατάς ▶ για να ακούσεις και 🗑 για να σβήσεις (πάει στον Κάδο, άρα επιστρέφεται).
+- Στο «Τα τραγούδια σου» πατάς ▶ για να ακούσεις, ✏ για να αλλάξεις όνομα ή φάκελο και 🗑 για να σβήσεις
+  (πάει στον Κάδο, άρα επιστρέφεται). Όταν μαζευτούν πολλά, εμφανίζεται και κουτί αναζήτησης.
 
 **Λίστες που μεγαλώνουν:** κάθε λίστα που κατεβάζεις μένει στο «Οι λίστες σου στο YouTube». Φτιάξε μια
 λίστα στο YouTube για τα παιδιά, πρόσθετε εκεί τραγούδια και πάτα **Νέα τραγούδια;**: κατεβαίνουν
@@ -144,6 +146,8 @@
 | Ταυτόχρονα | 3 | Πόσα τραγούδια φτιάχνονται μαζί. |
 | Νέα τραγούδια στις λίστες | ⬜ | Κάθε φορά που ανοίγει η εφαρμογή, κατεβάζει ό,τι καινούργιο μπήκε στις λίστες σου. |
 | Μόλις βάλω στικάκι | ⬜ | Ρωτάει αν θέλεις να αντιγραφούν τα τραγούδια. |
+| Πιάσε τον σύνδεσμο που αντιγράφω | ✅ | Όταν αντιγράφεις σύνδεσμο από το YouTube, ρωτάει αν θέλεις να τον κατεβάσει. Κοιτάζει μόνο για συνδέσμους YouTube· ό,τι άλλο αντιγράφεις δεν το διαβάζει. |
+| Ήχος όταν τελειώσουν | ✅ | Ένα απαλό «ντιν» όταν κατέβουν όλα. |
 | Χρώματα / Μέγεθος γραμμάτων | Όπως ο υπολογιστής / Κανονικά | Φωτεινή ή σκούρα οθόνη, και μεγαλύτερα γράμματα. |
 
 Εκεί επίσης: **γλώσσα**, **φάκελος αποθήκευσης**, «Ξέχνα το ιστορικό λήψεων» και «Επαναφορά προτεινόμενων».
@@ -248,18 +252,21 @@ click **More info → Run anyway** (the app has no paid code-signing certificate
 > read-only copy, and the self-update can't replace it there (it opens the download page instead).
 
 ### How to use it
-1. **Type a song** and press **Enter**. Press **+ Add** on the result you want (▶ opens it on YouTube first).
-2. Or **paste YouTube links**, one per line (videos or playlists), and press **Get MP3s**. You can also type
+1. **Type a song** and press **Enter**. Press **+ Add** on the result you want (▶ plays it inside the app first, ↗ opens it on YouTube).
+2. Or **copy a link on YouTube**: the app notices it and asks if you want it downloaded. You can also drag a link
+   onto the window, or **paste links**, one per line (videos or playlists), and press **Get MP3s**. You can also type
    **several song names**, one per line (Shift+Enter for a new line); the top result of each is downloaded.
 3. **Save to 📁** picks the folder on your computer. Next to it you can type a name for a **new folder**
    (e.g. "Kids songs") and it is made for you. Ready-made collections let you rename their folder in their window.
-4. Plug in a **USB stick** and press **Copy all songs to USB**. Eject it before you pull it out.
+4. When they are finished the app tells you (a soft "ding", and on Windows its taskbar button blinks). Plug in a
+   **USB stick** and press **Copy all songs to USB**. Press **⏏ Safely remove** before you pull it out.
 
 <p align="center"><img src="docs/search-en.png" width="780" alt="Searching for songs"></p>
 
 - **Playlists** get their own folder, numbered `01 - …`, `02 - …` so the car plays them in order.
 - Songs are saved in **Music › Τραγουδάκια** (change it in Settings).
-- In *Your songs*, ▶ plays a song and 🗑 moves it to the Recycle Bin / Trash.
+- In *Your songs*, ▶ plays a song, ✏ changes its name or folder and 🗑 moves it to the Recycle Bin / Trash.
+  A search box appears once there are many.
 - **Growing playlists:** every playlist you download is listed under *Your YouTube playlists*. Add songs to it on
   YouTube, then press **New songs?** – only the new ones are downloaded.
 
@@ -292,7 +299,7 @@ tidy up song titles ✅ · split long song collections ✅ (cartoons and stories
 before ✅ · whole playlist when a video is in one ⬜ · cover picture ✅ · Greeklish names (old radios) ⬜ ·
 quality (192 kbps already keeps all of YouTube's ~130–160 kbps sound) · smooth start & end ⬜ · longest
 length (no limit) · songs at the same time · download new playlist songs when the app opens ⬜ · ask to copy when a stick
-is plugged in ⬜ · light/dark colours · letter size · language · save folder · forget download history · back to recommended settings.
+is plugged in ⬜ · catch the YouTube link I copy ✅ (it only looks for YouTube links) · sound when finished ✅ · light/dark colours · letter size · language · save folder · forget download history · back to recommended settings.
 
 **Updates:** the app checks GitHub for a new version and shows **Update now**; it downloads it, checks it isn't
 damaged and restarts by itself. Your songs, playlists and settings stay. The YouTube downloader inside the app also

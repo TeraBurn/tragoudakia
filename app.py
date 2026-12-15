@@ -77,7 +77,7 @@ UPDATE_STATUS: dict = {}
 
 import imageio_ffmpeg  # noqa: E402
 import yt_dlp  # noqa: E402
-from flask import Flask, abort, jsonify, request, send_from_directory  # noqa: E402
+from flask import Flask, abort, jsonify, redirect, request, send_from_directory  # noqa: E402
 from mutagen.id3 import APIC, ID3, TALB, TIT2, TPE1, TPE2, TRCK, ID3NoHeaderError  # noqa: E402
 from mutagen.mp3 import MP3  # noqa: E402
 from mutagen.mp4 import MP4  # noqa: E402
@@ -1260,7 +1260,8 @@ def state():
                    playlists=playlists_list(), history=len(HISTORY.data),
                    ytdlp=YTDLP_VERSIONS.get("yt-dlp") or yt_dlp.version.__version__,
                    update_ready=UPDATE_STATUS.get("ready", ""),
-                   app_version=APP_VERSION, app_update=selfupdate.STATE, window=bool(WINDOW))
+                   app_version=APP_VERSION, app_update=selfupdate.STATE, window=bool(WINDOW),
+                   eject=os.name == "nt" or sys.platform == "darwin")
 
 
 @app.post("/api/app-update")
@@ -1617,6 +1618,250 @@ def delete_song():
             folder.rmdir()
     except OSError:
         pass
+    return jsonify(ok=True)
+
+
+@app.post("/api/rename")
+def rename_song():
+    """Give a song another name, or put it in another folder (or both)."""
+    data = request.get_json(force=True) or {}
+    target = song_path(str(data.get("path", "")))
+    if not target:
+        return jsonify(error=M("err_not_found")), 404
+    base = out_dir().resolve()
+    typed = str(data.get("name", "")).strip()
+    name = safe_name(typed, 100) if typed else target.stem
+    if "folder" in data:
+        parts = [safe_name(p, 60) for p in re.split(r"[\\/]+", str(data["folder"])) if p.strip(" .")][:3]
+        dest_dir = base.joinpath(*parts)
+    else:
+        dest_dir = target.parent
+    dest = dest_dir / (name + target.suffix)
+    if dest == target:
+        return jsonify(ok=True, path=target.relative_to(base).as_posix())
+    try:
+        if dest.exists() and not os.path.samefile(dest, target):   # same file: only capitals changed
+            return jsonify(error=M("err_exists")), 409
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        target.rename(dest)
+    except PermissionError:
+        return jsonify(error=M("err_in_use")), 409
+    except OSError as e:
+        return jsonify(error=M("err_other", text=str(e))), 500
+    if name != target.stem:
+        # The car radio shows the title written inside the file, so change that too.
+        title = re.sub(r"^\d{1,3} - ", "", name)
+        try:
+            if dest.suffix.lower() == ".mp4":
+                film = MP4(dest)
+                film["\xa9nam"] = title
+                film.save()
+            else:
+                tags = ID3(dest)
+                tags.setall("TIT2", [TIT2(encoding=1, text=title)])
+                tags.update_to_v23()
+                tags.save(dest, v2_version=3, v1=0)
+        except Exception:  # noqa: BLE001  (a file without tags keeps working)
+            pass
+    old_rel, new_rel = target.relative_to(base).as_posix(), dest.relative_to(base).as_posix()
+    with HISTORY.lock:
+        for v in HISTORY.data.values():
+            if old_rel in (v.get("files") or []):
+                v["files"] = [new_rel if f == old_rel else f for f in v["files"]]
+        HISTORY.save()
+    try:
+        if target.parent != base and not any(target.parent.iterdir()):
+            target.parent.rmdir()
+    except OSError:
+        pass
+    return jsonify(ok=True, path=new_rel)
+
+
+# --------------------------------------------------------------------------
+# Listen before downloading
+# --------------------------------------------------------------------------
+PREVIEWS: dict[str, tuple[float, str]] = {}   # video id -> (when it was looked up, where its sound is)
+PREVIEW_LOCK = threading.Lock()
+
+
+@app.get("/api/preview/<vid>")
+def preview(vid: str):
+    """Sends the page's player to YouTube's own sound file, so a song can be
+    heard before it is downloaded. Nothing is saved."""
+    if not re.fullmatch(r"[\w-]{11}", vid):
+        abort(404)
+    with PREVIEW_LOCK:   # one at a time: the player asks twice for the same song
+        hit = PREVIEWS.get(vid)
+        if not hit or time.time() - hit[0] > 1800:
+            o = base_opts()
+            o.update(noplaylist=True, socket_timeout=15, retries=1,
+                     format="bestaudio[ext=m4a][protocol^=http]/bestaudio[protocol^=http]/best[protocol^=http]")
+            try:
+                with yt_dlp.YoutubeDL(o) as ydl:
+                    info = ydl.extract_info(f"https://www.youtube.com/watch?v={vid}", download=False)
+                url = info.get("url") or ""
+            except Exception:  # noqa: BLE001
+                url = ""
+            if not url.startswith("https://"):
+                abort(502)
+            hit = (time.time(), url)
+            for old in [k for k, v in PREVIEWS.items() if time.time() - v[0] > 1800]:
+                PREVIEWS.pop(old)
+            PREVIEWS[vid] = hit
+    resp = redirect(hit[1], 302)
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+# --------------------------------------------------------------------------
+# Small things the computer does for the page: clipboard, taskbar, safe removal
+# --------------------------------------------------------------------------
+def clipboard_text() -> str:
+    """The text that was copied last, or "" (Windows and Mac)."""
+    try:
+        if os.name == "nt":
+            u32, k32 = ctypes.WinDLL("user32"), ctypes.WinDLL("kernel32")
+            u32.OpenClipboard.argtypes = [ctypes.c_void_p]
+            u32.GetClipboardData.restype = ctypes.c_void_p
+            k32.GlobalLock.restype = ctypes.c_void_p
+            k32.GlobalLock.argtypes = k32.GlobalUnlock.argtypes = k32.GlobalSize.argtypes = [ctypes.c_void_p]
+            k32.GlobalSize.restype = ctypes.c_size_t
+            if not u32.IsClipboardFormatAvailable(13) or not u32.OpenClipboard(None):   # 13 = text
+                return ""
+            try:
+                handle = u32.GetClipboardData(13)
+                ptr = k32.GlobalLock(handle) if handle else None
+                if not ptr:
+                    return ""
+                try:
+                    return ctypes.wstring_at(ptr, min(4000, k32.GlobalSize(handle) // 2)).split("\0")[0]
+                finally:
+                    k32.GlobalUnlock(handle)
+            finally:
+                u32.CloseClipboard()
+        if sys.platform == "darwin":
+            r = subprocess.run(["pbpaste"], capture_output=True, timeout=3)  # noqa: S607
+            return r.stdout.decode("utf-8", "replace")[:4000]
+    except Exception:  # noqa: BLE001
+        pass
+    return ""
+
+
+CLIP_LINK = re.compile(r"(?:https?://)?(?:[\w-]+\.)*(?:youtube\.com|youtu\.be)/[^\s<>\"']+", re.I)
+
+
+@app.get("/api/clipboard")
+def clipboard():
+    """A YouTube link that was just copied, if there is one. Anything else
+    that was copied stays where it is: the page never sees it."""
+    m = CLIP_LINK.search(clipboard_text())
+    url = m.group(0) if m else ""
+    vid = VIDEO_ID.search(url)
+    playlist = bool(re.search(r"[?&]list=[\w-]+", url))
+    if not vid and not playlist:
+        url = ""
+    return jsonify(url=url, id=vid.group(1) if vid else "", playlist=playlist)
+
+
+class _FlashInfo(ctypes.Structure):
+    _fields_ = [("cbSize", ctypes.c_uint), ("hwnd", ctypes.c_void_p), ("dwFlags", ctypes.c_uint),
+                ("uCount", ctypes.c_uint), ("dwTimeout", ctypes.c_uint)]
+
+
+def call_attention(text: str) -> int:
+    """The songs are ready while the person is looking at something else:
+    blink the app's button on the taskbar (Windows) or show a notice (Mac).
+    Returns how many windows were told."""
+    told = 0
+    try:
+        if os.name == "nt":
+            u32 = ctypes.WinDLL("user32")
+            u32.IsWindowVisible.argtypes = u32.GetWindowTextLengthW.argtypes = [ctypes.c_void_p]
+            u32.GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]
+            mine: list[int] = []
+
+            @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+            def each(hwnd, _):
+                pid = ctypes.c_ulong()
+                u32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                if pid.value == os.getpid() and u32.IsWindowVisible(hwnd) and u32.GetWindowTextLengthW(hwnd):
+                    mine.append(hwnd)
+                return True
+            u32.EnumWindows(each, 0)
+            for hwnd in mine:
+                # 3 = title and taskbar button, 12 = keep blinking until the window is opened
+                # (a window that is already in front doesn't blink)
+                u32.FlashWindowEx(ctypes.byref(_FlashInfo(ctypes.sizeof(_FlashInfo), hwnd, 3 | 12, 0, 0)))
+                told += 1
+        elif sys.platform == "darwin":
+            subprocess.run(["osascript", "-e", "on run argv", "-e",  # noqa: S607
+                            "display notification (item 1 of argv) with title (item 2 of argv)", "-e", "end run",
+                            text, T("name")], capture_output=True, timeout=10)
+            told = 1
+    except Exception:  # noqa: BLE001
+        pass
+    return told
+
+
+@app.post("/api/attention")
+def attention():
+    text = str((request.get_json(force=True) or {}).get("text", ""))[:200]
+    if WINDOW:   # in a browser tab there is no window of our own to blink
+        threading.Thread(target=call_attention, args=(text,), daemon=True).start()
+    return jsonify(ok=True)
+
+
+def eject_drive(root: str) -> str:
+    """Make a USB stick safe to pull out. Returns "" when it worked, "busy"
+    when a program still uses the stick, or "failed"."""
+    if sys.platform == "darwin":
+        r = subprocess.run(["diskutil", "eject", root], capture_output=True, timeout=60)  # noqa: S607
+        return "" if r.returncode == 0 else "busy"
+    if os.name != "nt":
+        return "failed"
+    # The way Windows itself describes it: lock the stick, unmount it, eject it.
+    k32 = ctypes.WinDLL("kernel32")
+    k32.CreateFileW.restype = ctypes.c_void_p
+    k32.CreateFileW.argtypes = [ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p,
+                                ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p]
+    k32.DeviceIoControl.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_uint32,
+                                    ctypes.c_void_p, ctypes.c_uint32, ctypes.POINTER(ctypes.c_uint32), ctypes.c_void_p]
+    k32.CloseHandle.argtypes = k32.FlushFileBuffers.argtypes = [ctypes.c_void_p]
+    handle = k32.CreateFileW(f"\\\\.\\{root[0]}:", 0xC0000000, 3, None, 3, 0, None)   # read + write, shared, must exist
+    if not handle or handle == ctypes.c_void_p(-1).value:
+        return "failed"
+    got = ctypes.c_uint32()
+
+    def io(code: int, data=None, size: int = 0) -> bool:
+        return bool(k32.DeviceIoControl(handle, code, data, size, None, 0, ctypes.byref(got), None))
+    try:
+        k32.FlushFileBuffers(handle)
+        for _ in range(8):   # Windows may still be finishing with it for a moment
+            if io(0x00090018):   # FSCTL_LOCK_VOLUME: fails while a file on the stick is open
+                break
+            time.sleep(0.4)
+        else:
+            return "busy"
+        io(0x00090020)                                          # FSCTL_DISMOUNT_VOLUME
+        io(0x002D4804, ctypes.byref(ctypes.c_ubyte(0)), 1)      # IOCTL_STORAGE_MEDIA_REMOVAL: allow removal
+        return "" if io(0x002D4808) else "failed"               # IOCTL_STORAGE_EJECT_MEDIA
+    finally:
+        k32.CloseHandle(handle)
+
+
+@app.post("/api/eject")
+def eject():
+    root = str((request.get_json(force=True) or {}).get("root", ""))
+    if COPY["running"]:
+        return jsonify(error=M("err_copy_busy")), 409
+    if root not in [d["root"] for d in removable_drives()]:
+        return jsonify(error=M("err_usb_missing")), 404
+    try:
+        why = eject_drive(root)
+    except Exception:  # noqa: BLE001
+        why = "failed"
+    if why:
+        return jsonify(error=M("err_eject_busy" if why == "busy" else "err_eject")), 409
     return jsonify(ok=True)
 
 
