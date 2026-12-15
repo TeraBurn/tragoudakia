@@ -78,6 +78,8 @@ applyLook();
   .under { margin-top: 8px; }
   .under label { display: flex; gap: 6px; align-items: center; font-size: .88rem; color: var(--muted); }
   .under select, .under input { color: var(--text); }
+  .where { display: flex; gap: 6px; align-items: center; font-size: .88rem; color: var(--muted); }
+  #whereBtn { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .results { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 8px; margin-top: 10px; }
   .results:empty { display: none; }
   .res { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--soft); display: flex; flex-direction: column; }
@@ -270,8 +272,10 @@ applyLook();
           <option value="soft" data-i="vol_soft"></option>
           <option value="off" data-i="vol_off"></option>
         </select></label>
-      <label><span data-i="folder"></span>
-        <input type="text" id="folder" list="folderList" data-i-ph="folder_ph" style="width:235px"></label>
+      <span class="where"><span data-i="save_in"></span>
+        <button type="button" class="small" id="whereBtn">📁 <span id="whereName">…</span></button>
+        <span>/</span>
+        <input type="text" id="folder" list="folderList" data-i-ph="folder_ph" data-i-title="folder_tip" style="width:210px"></span>
       <datalist id="folderList"></datalist>
       <span class="spacer"></span>
       <span class="hint" id="boxHint" style="margin:0"></span>
@@ -390,6 +394,8 @@ applyLook();
     <div class="hint" id="packBusy" hidden></div>
     <div class="list" id="packSongs" style="margin-top:8px"></div></div>
   <div class="dlg-foot"><span class="muted" id="packSum"></span><span class="spacer"></span>
+    <span class="where" data-i-title="pack_folder_tip"><span data-i="folder"></span>
+      <input type="text" id="packFolder" list="folderList" style="width:170px"></span>
     <button class="primary" id="packGet"></button></div>
 </dialog>
 
@@ -485,7 +491,10 @@ const I18N = {
     sound: "Ήχος", vol_tip: "Όλα τα τραγούδια παίζουν στην ίδια ένταση, χωρίς παραμόρφωση",
     vol_even: "Δυνατός & ίδιος σε όλα (προτείνεται)", vol_car: "Πολύ δυνατός για τον δρόμο",
     vol_soft: "Πιο απαλός (για μικρά αυτιά)", vol_off: "Όπως είναι στο YouTube",
-    folder: "Φάκελος", folder_ph: "προαιρετικό, π.χ. Παιδικά",
+    folder: "Φάκελος", folder_ph: "νέος φάκελος (προαιρετικό)",
+    save_in: "Αποθήκευση σε", where_tip: a => `Εδώ αποθηκεύονται: ${a.p}\nΠάτα για να διαλέξεις άλλον φάκελο στον υπολογιστή.`,
+    folder_tip: "Γράψε ένα όνομα (π.χ. Παιδικά) και τα τραγούδια μπαίνουν σε δικό τους φάκελο. Αν δεν υπάρχει, θα φτιαχτεί.",
+    pack_folder_tip: "Σε ποιον φάκελο να μπουν. Γράψε άλλο όνομα αν θέλεις.",
     searching: "Αναζήτηση…", nothing_found: "Δεν βρέθηκε τίποτα.",
     add: "+ Πρόσθεσε", added: "✓ Μπήκε", watch: "Δες το στο YouTube",
     views: a => a.v >= 1e9 ? (a.v / 1e9).toFixed(1).replace(".", ",") + " δισ. προβολές"
@@ -625,7 +634,10 @@ const I18N = {
     sound: "Sound", vol_tip: "Every song plays at the same volume, without distortion",
     vol_even: "Loud & even (recommended)", vol_car: "Extra loud for the road",
     vol_soft: "Softer (little ears)", vol_off: "As it is on YouTube",
-    folder: "Folder", folder_ph: "optional, e.g. Kids songs",
+    folder: "Folder", folder_ph: "new folder (optional)",
+    save_in: "Save to", where_tip: a => `Saved in: ${a.p}\nClick to choose another folder on this computer.`,
+    folder_tip: "Type a name (e.g. Kids songs) and the songs go in their own folder. It is made if it doesn't exist.",
+    pack_folder_tip: "Which folder to put them in. Type another name if you like.",
     searching: "Searching…", nothing_found: "Nothing found.",
     add: "+ Add", added: "✓ Added", watch: "Watch on YouTube",
     views: a => a.v >= 1e9 ? (a.v / 1e9).toFixed(1) + "B views" : a.v >= 1e6 ? (a.v / 1e6).toFixed(1) + "M views" : a.v >= 1e3 ? Math.round(a.v / 1e3) + "K views" : a.v + " views",
@@ -956,7 +968,7 @@ async function poll() {
 function renderAll() {
   if (!S) return;
   renderJobs(S.jobs); renderCopy(S.copy); renderPlaylists(S.playlists); renderUpdate(S);
-  $("outdir").textContent = S.output_dir;
+  showWhere(S.output_dir);
   if (document.activeElement !== $("parallel")) $("parallel").value = S.parallel;
   $("forget").textContent = t("forget", { n: S.history });
   $("forget").disabled = !S.history;
@@ -1091,14 +1103,22 @@ $("copyUsb").onclick = async () => {
 let FOLDERS = [], lastLib = "";
 $("openFolder").onclick = () => api("/api/open-folder", {});
 $("refreshLib").onclick = () => loadLibrary();
-$("change").onclick = async () => {
-  try { const r = await api("/api/pick-folder", {}); $("outdir").textContent = r.output_dir; loadLibrary(); }
+// The main folder, shown in Settings and next to the download box.
+function showWhere(path) {
+  $("outdir").textContent = path;
+  $("whereName").textContent = path.split(/[\\/]/).filter(Boolean).pop() || path;
+  $("whereBtn").title = t("where_tip", { p: path });
+}
+async function pickFolder() {
+  try { const r = await api("/api/pick-folder", {}); showWhere(r.output_dir); loadLibrary(); }
   catch (e) {
     const p = prompt(t("prompt_folder"), $("outdir").textContent);
-    if (p) try { const r = await api("/api/settings", { output_dir: p }); $("outdir").textContent = r.output_dir; loadLibrary(); }
+    if (p) try { const r = await api("/api/settings", { output_dir: p }); showWhere(r.output_dir); loadLibrary(); }
            catch (e2) { toast(e2.message, "bad"); }
   }
-};
+}
+$("change").onclick = pickFolder;
+$("whereBtn").onclick = pickFolder;
 $("forget").onclick = async () => {
   if (!await ask(t("ask_forget"), t("yes_forget"))) return;
   await api("/api/history/clear", {}); poll();
@@ -1259,6 +1279,7 @@ $("packs").addEventListener("click", async e => {
   PACK = PACKS.find(p => p.id === id);
   // Our own songs start picked. The ones found on YouTube wait for someone to choose them.
   PICKED = new Set(PACK.songs.filter(x => !x.have && !x.new).map(x => x.id));
+  $("packFolder").value = PACK.folder[lang] || PACK.folder.el;
   renderPack(); $("pack").showModal();
   if (PACK.live && (!PACK.songs.length || PACK.clean !== wantClean(PACK))) findSongs();
 });
@@ -1316,7 +1337,7 @@ $("packAll").onclick = () => {
 $("packGet").onclick = async () => {
   $("packGet").disabled = true;
   try {
-    const r = await api("/api/collections/add", { id: PACK.id, songs: [...PICKED], ...opts() });
+    const r = await api("/api/collections/add", { id: PACK.id, songs: [...PICKED], folder: $("packFolder").value, ...opts() });
     $("pack").close(); toast(t("pack_started", { n: r.added, video: wantVideo() })); poll();
   } catch (e) { toast(e.message, "bad"); $("packGet").disabled = false; }
 };

@@ -74,7 +74,8 @@
 2. Ή **επικόλλησε συνδέσμους YouTube**, έναν σε κάθε γραμμή (βίντεο ή λίστες), και πάτα **Πάρε τα MP3**.
    Μπορείς να γράψεις και **πολλά ονόματα τραγουδιών**, ένα σε κάθε γραμμή (Shift+Enter για νέα γραμμή):
    για το καθένα κατεβαίνει το πρώτο αποτέλεσμα.
-3. Προαιρετικά γράψε **Φάκελο** (π.χ. «Παιδικά») για να μπουν εκεί.
+3. Στο **Αποθήκευση σε 📁** διαλέγεις σε ποιον φάκελο του υπολογιστή πάνε. Δίπλα, προαιρετικά, γράψε όνομα
+   για **νέο φάκελο** (π.χ. «Παιδικά») και φτιάχνεται μόνος του. Στις έτοιμες συλλογές αλλάζεις το όνομα στο παράθυρό τους.
 4. Βάλε το **USB στικάκι** και πάτα **Αντιγραφή όλων στο USB**. Πριν το βγάλεις, κάνε «Εξαγωγή»
    (Windows) ή πάτα ⏏ στο Finder (Mac).
 
@@ -250,7 +251,8 @@ click **More info → Run anyway** (the app has no paid code-signing certificate
 1. **Type a song** and press **Enter**. Press **+ Add** on the result you want (▶ opens it on YouTube first).
 2. Or **paste YouTube links**, one per line (videos or playlists), and press **Get MP3s**. You can also type
    **several song names**, one per line (Shift+Enter for a new line); the top result of each is downloaded.
-3. Optionally type a **Folder** (e.g. "Kids songs") to put them in.
+3. **Save to 📁** picks the folder on your computer. Next to it you can type a name for a **new folder**
+   (e.g. "Kids songs") and it is made for you. Ready-made collections let you rename their folder in their window.
 4. Plug in a **USB stick** and press **Copy all songs to USB**. Eject it before you pull it out.
 
 <p align="center"><img src="docs/search-en.png" width="780" alt="Searching for songs"></p>

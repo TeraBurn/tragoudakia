@@ -1738,7 +1738,8 @@ def collections_add():
     lang = SETTINGS.data.get("lang") if SETTINGS.data.get("lang") in ("el", "en") else "el"
     wanted = set(data.get("songs") or [])
     opts = dict(read_opts(data), split_chapters=False)   # one whole song each
-    folder = safe_name(maybe_greeklish(pack["folder"][lang], opts), 60)
+    # The folder name typed in the collection window, or the collection's own name.
+    folder = safe_name(maybe_greeklish(str(data.get("folder") or "").strip() or pack["folder"][lang], opts), 60)
     opts["folder"] = folder
     # What to add to a song's name when searching for it again.
     hint = {"el": ("παραμύθι", "τραγούδι"), "en": ("story for kids", "kids song")}[pack["lang"]][pack["kind"] != "story"]
