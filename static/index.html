@@ -49,7 +49,7 @@ applyLook();
   .hbtn:hover { background: rgba(255,255,255,.3); }
   .wrap { max-width: 980px; margin: 0 auto; }
   main { padding: 12px 16px 20px; display: grid; gap: 12px; }
-  .card { background: var(--card); border-radius: var(--radius); padding: 12px 14px; border: 1px solid var(--line); box-shadow: var(--shadow); }
+  .card { min-width: 0; background: var(--card); border-radius: var(--radius); padding: 12px 14px; border: 1px solid var(--line); box-shadow: var(--shadow); }
   .card h2 { margin: 0 0 8px; font-size: 1rem; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .spacer { flex: 1; }
   .muted { color: var(--muted); font-weight: 400; font-size: .85rem; }
@@ -88,7 +88,7 @@ applyLook();
   .under { margin-top: 8px; }
   .under label { display: flex; gap: 6px; align-items: center; font-size: .88rem; color: var(--muted); }
   .under select, .under input { color: var(--text); }
-  .where { display: flex; gap: 6px; align-items: center; font-size: .88rem; color: var(--muted); }
+  .where { display: flex; min-width: 0; max-width: 100%; gap: 6px; align-items: center; font-size: .88rem; color: var(--muted); }
   #whereBtn { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .results { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 8px; margin-top: 10px; }
   .results:empty { display: none; }
@@ -180,7 +180,7 @@ applyLook();
   dialog { border: 1px solid var(--line); border-radius: 16px; padding: 0; width: min(760px, 94vw); background: var(--card); color: var(--text); box-shadow: 0 20px 60px rgba(0,0,0,.35); }
   dialog::backdrop { background: rgba(10,12,20,.45); }
   .dlg-head { display: flex; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); }
-  .dlg-head h2 { margin: 0; font-size: 1.05rem; flex: 1; }
+  .dlg-head h2 { margin: 0; font-size: 1.05rem; flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .dlg-body { padding: 8px 16px 16px; max-height: 75vh; overflow-y: auto; }
   .set-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 24px; align-items: start; }
   @media (max-width: 620px) { .set-grid { grid-template-columns: 1fr; } }
@@ -224,7 +224,7 @@ applyLook();
   .line input { width: 17px; height: 17px; accent-color: var(--accent); flex: none; }
   .q { font-weight: 600; font-size: .88rem; margin: 10px 0 5px; }
   .dlg-foot { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 16px; border-top: 1px solid var(--line); }
-  #trip .dlg-body, #pack .dlg-body { max-height: 66vh; }
+  #trip .dlg-body, #pack .dlg-body, #stick .dlg-body { max-height: 66vh; }
   .sum { font-weight: 700; margin: 12px 0 6px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .note { background: #fff6e0; color: #7a5200; border-radius: 9px; padding: 7px 11px; font-size: .84rem; margin: 6px 0; }
   :root[data-theme=dark] .note { background: #3a2f14; color: #ffd98a; }
@@ -305,7 +305,7 @@ applyLook();
       <span class="where"><span data-i="save_in"></span>
         <button type="button" class="small" id="whereBtn">📁 <span id="whereName">…</span></button>
         <span>/</span>
-        <input type="text" id="folder" list="folderList" data-i-ph="folder_ph" data-i-title="folder_tip" style="width:250px"></span>
+        <input type="text" id="folder" list="folderList" data-i-ph="folder_ph" data-i-title="folder_tip" style="flex:0 1 250px;width:250px;min-width:0"></span>
       <datalist id="folderList"></datalist>
       <span class="spacer"></span>
       <span class="hint" id="boxHint" style="margin:0"></span>
@@ -326,6 +326,7 @@ applyLook();
   <!-- Downloads: only when there are some -->
   <section class="card" id="jobsCard" hidden>
     <h2><span data-i="downloads"></span> <span class="muted" id="jobsCount"></span><span class="spacer"></span>
+      <button class="small blue" id="retryAll" data-i-title="retry_all_tip" hidden></button>
       <button class="small" id="cancel" data-i="stop_waiting"></button>
       <button class="small" id="clear" data-i="clear_finished"></button></h2>
     <div class="total"><div id="totalBar" style="width:0"></div></div>
@@ -351,7 +352,6 @@ applyLook();
         <select id="drives"></select>
         <button class="small blue" id="copyUsb" data-i="copy_usb"></button>
         <button class="small" id="ejectUsb" data-i="eject" data-i-title="eject_tip" hidden></button>
-        <label class="hint" id="usbVideosLabel" style="margin:0" data-i-title="usb_videos_tip" hidden><input type="checkbox" id="usbVideos"> <span data-i="usb_videos"></span></label>
         <button class="small primary" id="openTrip" data-i="trip_btn" data-i-title="trip_tip"></button>
       </div>
       <div id="usbStatus"></div>
@@ -440,6 +440,20 @@ applyLook();
     <span class="where" data-i-title="pack_folder_tip"><span data-i="folder"></span>
       <input type="text" id="packFolder" list="folderList" style="width:170px"></span>
     <button class="primary" id="packGet"></button></div>
+</dialog>
+
+<!-- What to copy to the stick -->
+<dialog id="stick">
+  <div class="dlg-head"><h2 id="stickTitle"></h2><button class="small" data-close data-i="close"></button></div>
+  <div class="dlg-body">
+    <div class="row"><span class="hint" data-i="stick_hint"></span><span class="spacer"></span>
+      <button class="small" id="stickAll"></button></div>
+    <div class="list" id="stickFolders" style="margin-top:8px"></div>
+    <label class="opt" id="usbVideosLabel" data-i-title="usb_videos_tip" hidden><input type="checkbox" id="usbVideos"> <span data-i="usb_videos"></span></label>
+    <div class="note" id="stickNote" hidden></div>
+  </div>
+  <div class="dlg-foot"><span class="muted" id="stickSum"></span><span class="spacer"></span>
+    <button class="primary" id="stickCopy" data-i="yes_copy"></button></div>
 </dialog>
 
 <!-- Make a trip -->
@@ -534,7 +548,7 @@ const I18N = {
     video_hint: "Αν το βίντεο δεν έχει αυτή την ανάλυση, κατεβαίνει στη μεγαλύτερη που έχει.",
     video_hint_big: "Τα 2K, 4K και 8K είναι πολύ μεγάλα αρχεία και παίζουν σε καινούργιες τηλεοράσεις και υπολογιστές. Για παλιότερες συσκευές διάλεξε 1080p.",
     film_open: "↗ Άνοιγμα στο πρόγραμμα βίντεο", film_cant: "Αυτό το βίντεο δεν παίζει εδώ μέσα. Πάτα «Άνοιγμα στο πρόγραμμα βίντεο» (αν δεν παίζει ούτε εκεί, βάλε το δωρεάν VLC).",
-    watch_here: "Δες το", usb_videos: "και τα βίντεο", usb_videos_tip: "Αντιγράφει στο στικάκι και τα βίντεο, όχι μόνο τα τραγούδια",
+    watch_here: "Δες το", usb_videos: "Και τα βίντεο", usb_videos_tip: "Αντιγράφει στο στικάκι και τα βίντεο, όχι μόνο τα τραγούδια",
     usb_big: a => `Το «${a.name}» είναι πάνω από 4 GB και δεν χωράει σε στικάκι FAT32. Τα υπόλοιπα αντιγράφηκαν.`,
     done_video: a => (a.less ? `${a.q}, η μεγαλύτερη που έχει · ` : "") + a.file,
     err_no_video: "Αυτός ο σύνδεσμος δεν έχει εικόνα. Διάλεξε MP3.",
@@ -559,7 +573,8 @@ const I18N = {
     stop_waiting: "Σταμάτα όσα περιμένουν", clear_finished: "Καθάρισε τα τελειωμένα",
     st_queued: "Περιμένει", st_looking: "Αναζήτηση", st_downloading: "Κατέβασμα", st_converting: "Φτιάχνει MP3", st_converting_video: "Φτιάχνει MP4",
     st_done: "Έτοιμο ✓", st_skipped: "Το έχεις ήδη", st_error: "Πρόβλημα", st_cancelled: "Ακυρώθηκε",
-    retry: "Ξαναδοκίμασε", anyway: "Κατέβασέ το έτσι κι αλλιώς",
+    retry: "Ξαναδοκίμασε", retry_all: a => `↻ Ξαναδοκίμασε όλα (${a.n})`, retry_all_tip: "Ξαναδοκιμάζει όσα είχαν πρόβλημα",
+    anyway: "Κατέβασέ το έτσι κι αλλιώς",
     where_missing: a => `Δεν βρίσκω τον φάκελο «${a.f}». Μήπως είναι σε στικάκι που έβγαλες; Μέχρι να ξαναβρεθεί, τα τραγούδια μπαίνουν στο «${a.p}».`,
     err_live: "Αυτό είναι ζωντανή μετάδοση. Θα μπορεί να κατέβει αφού τελειώσει.",
     err_on_stick: "Τα τραγούδια αποθηκεύονται ήδη πάνω σε αυτό το στικάκι. Δεν χρειάζεται αντιγραφή.",
@@ -573,9 +588,13 @@ const I18N = {
     ask_pl_remove: a => `Να σταματήσει ο έλεγχος για νέα τραγούδια στη λίστα «${a.t}»; Τα τραγούδια μένουν στον υπολογιστή.`,
     yes_remove: "Ναι, σταμάτα",
     songs: "Τα τραγούδια σου", open_folder: "Άνοιγμα φακέλου", open: "Άνοιγμα", main_folder: "(κύριος φάκελος)",
-    usb_tip: "Αντιγράφει όλα τα τραγούδια στο στικάκι με αλφαβητική σειρά. Όσα υπάρχουν ήδη παραλείπονται.",
+    usb_tip: "Αντιγράφει τα τραγούδια σου στο στικάκι με αλφαβητική σειρά. Όσα υπάρχουν ήδη παραλείπονται.",
     usb_none: "Δεν βρέθηκε USB στικάκι – βάλε ένα", usb_free: a => `${a.gb} GB ελεύθερα`,
-    copy_usb: "Αντιγραφή όλων στο USB", ask_copy: a => `Να αντιγραφούν όλα τα τραγούδια στο USB ${a.r};`, yes_copy: "Αντιγραφή",
+    copy_usb: "Αντιγραφή στο USB", yes_copy: "Αντιγραφή",
+    stick_title: a => `Τι να μπει στο USB ${a.r};`, stick_found: a => `Βρέθηκε στικάκι (${a.r}). Τι να μπει;`,
+    stick_hint: "Όσα υπάρχουν ήδη στο στικάκι παραλείπονται και τίποτα δεν σβήνεται από αυτό.",
+    stick_sum: a => a.m || a.v ? `${things(a.m, a.v)} · ${a.size}` : "Δεν διάλεξες κανέναν φάκελο",
+    stick_tight: a => `Ίσως δεν χωρέσουν όλα: το στικάκι έχει ελεύθερα ${a.free}.`,
     copying: a => `Αντιγραφή ${a.d} / ${a.t}…`,
     copy_done: a => `✓ Έτοιμο! Αντιγράφηκαν ${a.c}, ${a.s} υπήρχαν ήδη. ` +
       "Πάτα «⏏ Ασφαλής αφαίρεση» πριν βγάλεις το στικάκι.",
@@ -585,7 +604,7 @@ const I18N = {
     start_title: "Δεν έχεις τραγούδια ακόμα. Ξεκίνα έτσι:",
     step1: "Γράψε ένα τραγούδι", step1_sub: "ή αντίγραψε έναν σύνδεσμο από το YouTube",
     step2: "Διάλεξε ποιο θέλεις", step2_sub: "γίνεται μόνο του MP3 για το αυτοκίνητο",
-    step3: "Βάλε το στικάκι", step3_sub: "και πάτα «Αντιγραφή όλων στο USB»",
+    step3: "Βάλε το στικάκι", step3_sub: "και πάτα «Αντιγραφή στο USB»",
     clip_song: "Αντέγραψες ένα τραγούδι από το YouTube. Να το κατεβάσω;", clip_list: "Αντέγραψες μια λίστα από το YouTube. Να την κατεβάσω;",
     clip_added: "Μπήκε στα κατεβάσματα.", drop_added: a => a.n === 1 ? "Μπήκε στα κατεβάσματα." : `Μπήκαν ${a.n} στα κατεβάσματα.`,
     clip_watch: "Πιάσε τον σύνδεσμο που αντιγράφω", clip_watch_tip: "Όταν αντιγράφεις σύνδεσμο από το YouTube, η εφαρμογή ρωτάει αν θέλεις να τον κατεβάσει",
@@ -647,7 +666,6 @@ const I18N = {
     ask_trip: a => `Να μπει το ταξίδι στο USB ${a.r}, στον φάκελο «${a.f}»; Αν υπάρχει εκεί παλιότερο ταξίδι με το ίδιο όνομα, θα αντικατασταθεί.`,
     err_trip_empty: "Δεν υπάρχουν τραγούδια. Κατέβασε πρώτα μερικά.",
     too_long: a => `Παραλείφθηκε: κρατάει ${a.m} λεπτά (όριο ${a.max}, αλλάζει στις Ρυθμίσεις)`,
-    usb_found: a => `Βρέθηκε στικάκι (${a.r}). Να αντιγραφούν τα τραγούδια σου; Όσα υπάρχουν ήδη παραλείπονται.`,
     s_auto: "Αυτόματα", s_look: "Εμφάνιση",
     radio: "Το ραδιόφωνό μου", radio_tip: "Διάλεξε τι σου συμβαίνει και ρυθμίζονται όλα μόνα τους",
     radio_modern: "Παίζει κανονικά", radio_greek: "Δείχνει ???? στα ελληνικά", radio_old: "Παλιό, κολλάει", radio_own: "Δικές μου ρυθμίσεις",
@@ -656,7 +674,7 @@ const I18N = {
     longest: "Μεγαλύτερη διάρκεια", longest_tip: "Για να μην κατέβει κατά λάθος βίντεο 3 ωρών",
     longest_0: "Χωρίς όριο", longest_10: "10 λεπτά", longest_20: "20 λεπτά", longest_60: "1 ώρα",
     auto_check: "Νέα τραγούδια στις λίστες", auto_check_tip: "Κάθε φορά που ανοίγει η εφαρμογή, κατεβάζει ό,τι καινούργιο μπήκε στις λίστες σου",
-    usb_ask: "Μόλις βάλω στικάκι", usb_ask_tip: "Ρωτάει αν θέλεις να αντιγραφούν τα τραγούδια",
+    usb_ask: "Μόλις βάλω στικάκι", usb_ask_tip: "Ρωτάει ποια τραγούδια να αντιγραφούν",
     theme: "Χρώματα", theme_tip: "Φωτεινή ή σκούρα οθόνη", theme_auto: "Όπως ο υπολογιστής", theme_light: "Φωτεινά", theme_dark: "Σκούρα",
     size: "Μέγεθος γραμμάτων", size_tip: "Για να διαβάζονται πιο εύκολα", size_m: "Κανονικά", size_l: "Μεγάλα", size_xl: "Πολύ μεγάλα",
     // messages from the app
@@ -697,7 +715,7 @@ const I18N = {
     video_hint: "If the video doesn't have this resolution, you get the highest it has.",
     video_hint_big: "2K, 4K and 8K are very big files that play on newer TVs and computers. For older devices choose 1080p.",
     film_open: "↗ Open in the video player", film_cant: "This video can't play in here. Press “Open in the video player” (if it doesn't play there either, get the free VLC).",
-    watch_here: "Watch", usb_videos: "videos too", usb_videos_tip: "Copies the videos to the stick as well, not only the songs",
+    watch_here: "Watch", usb_videos: "Videos too", usb_videos_tip: "Copies the videos to the stick as well, not only the songs",
     usb_big: a => `“${a.name}” is over 4 GB and doesn't fit on a FAT32 stick. Everything else was copied.`,
     done_video: a => (a.less ? `${a.q}, the highest it has · ` : "") + a.file,
     err_no_video: "This link has no picture. Choose MP3.",
@@ -720,7 +738,8 @@ const I18N = {
     stop_waiting: "Stop waiting ones", clear_finished: "Clear finished",
     st_queued: "Waiting", st_looking: "Looking up", st_downloading: "Downloading", st_converting: "Making MP3", st_converting_video: "Making MP4",
     st_done: "Done ✓", st_skipped: "Already have it", st_error: "Problem", st_cancelled: "Cancelled",
-    retry: "Try again", anyway: "Download it anyway",
+    retry: "Try again", retry_all: a => `↻ Try all again (${a.n})`, retry_all_tip: "Tries everything that had a problem again",
+    anyway: "Download it anyway",
     where_missing: a => `Can't find the folder “${a.f}”. Is it on a stick that was pulled out? Until it's back, songs are saved in “${a.p}”.`,
     err_live: "This is a live broadcast. It can be downloaded after it ends.",
     err_on_stick: "Your songs are already saved on this stick. There is nothing to copy.",
@@ -734,9 +753,13 @@ const I18N = {
     ask_pl_remove: a => `Stop checking “${a.t}” for new songs? The songs stay on your computer.`,
     yes_remove: "Yes, stop",
     songs: "Your songs", open_folder: "Open folder", open: "Open", main_folder: "(main folder)",
-    usb_tip: "Copies every song onto the stick in alphabetical order. Songs already on it are skipped.",
+    usb_tip: "Copies your songs onto the stick in alphabetical order. Songs already on it are skipped.",
     usb_none: "No USB stick found – plug one in", usb_free: a => `${a.gb} GB free`,
-    copy_usb: "Copy all songs to USB", ask_copy: a => `Copy all your songs to the USB stick ${a.r}?`, yes_copy: "Copy",
+    copy_usb: "Copy to USB", yes_copy: "Copy",
+    stick_title: a => `What should go on the USB stick ${a.r}?`, stick_found: a => `USB stick found (${a.r}). What should go on it?`,
+    stick_hint: "Songs already on the stick are skipped, and nothing on it is deleted.",
+    stick_sum: a => a.m || a.v ? `${things(a.m, a.v)} · ${a.size}` : "No folder picked",
+    stick_tight: a => `Maybe not everything will fit: the stick has ${a.free} free.`,
     copying: a => `Copying ${a.d} / ${a.t}…`,
     copy_done: a => `✓ Done! ${a.c} copied, ${a.s} were already there. ` +
       "Press “⏏ Safely remove” before you pull the stick out.",
@@ -746,7 +769,7 @@ const I18N = {
     start_title: "No songs yet. Start like this:",
     step1: "Type a song", step1_sub: "or copy a link from YouTube",
     step2: "Pick the one you want", step2_sub: "it becomes an MP3 for the car by itself",
-    step3: "Plug in the stick", step3_sub: "and press “Copy all songs to USB”",
+    step3: "Plug in the stick", step3_sub: "and press “Copy to USB”",
     clip_song: "You copied a song from YouTube. Download it?", clip_list: "You copied a playlist from YouTube. Download it?",
     clip_added: "Added to the downloads.", drop_added: a => a.n === 1 ? "Added to the downloads." : `${a.n} added to the downloads.`,
     clip_watch: "Catch the link I copy", clip_watch_tip: "When you copy a YouTube link, the app asks if you want it downloaded",
@@ -808,7 +831,6 @@ const I18N = {
     ask_trip: a => `Put the trip on the USB stick ${a.r}, in the folder “${a.f}”? An earlier trip with the same name will be replaced.`,
     err_trip_empty: "There are no songs yet. Download some first.",
     too_long: a => `Skipped: it lasts ${a.m} minutes (limit ${a.max}, change it in Settings)`,
-    usb_found: a => `USB stick found (${a.r}). Copy your songs to it? Songs already on it are skipped.`,
     s_auto: "Automatic", s_look: "Appearance",
     radio: "My car radio", radio_tip: "Say what happens and everything is set for you",
     radio_modern: "Plays fine", radio_greek: "Shows ???? for Greek", radio_old: "Old, gets stuck", radio_own: "My own settings",
@@ -817,7 +839,7 @@ const I18N = {
     longest: "Longest length", longest_tip: "So a 3-hour video isn't downloaded by mistake",
     longest_0: "No limit", longest_10: "10 minutes", longest_20: "20 minutes", longest_60: "1 hour",
     auto_check: "New songs in playlists", auto_check_tip: "Each time the app opens, it downloads what's new in your playlists",
-    usb_ask: "When I plug in a stick", usb_ask_tip: "Asks if you want your songs copied to it",
+    usb_ask: "When I plug in a stick", usb_ask_tip: "Asks which songs to copy to it",
     theme: "Colours", theme_tip: "Light or dark screen", theme_auto: "Same as the computer", theme_light: "Light", theme_dark: "Dark",
     size: "Letter size", size_tip: "For easier reading", size_m: "Normal", size_l: "Large", size_xl: "Extra large",
     looking: "Looking it up…", checking: "Checking for new songs…",
@@ -1183,6 +1205,11 @@ $("updBtn").onclick = async () => {
 
 // ---- Downloads
 $("clear").onclick = () => api("/api/clear", {}).then(poll);
+$("retryAll").onclick = async () => {
+  $("retryAll").disabled = true;
+  try { await api("/api/retry", { all: true }); } catch (e) { toast(e.message, "bad"); }
+  $("retryAll").disabled = false; poll();
+};
 $("cancel").onclick = () => api("/api/cancel", {}).then(poll);
 $("parallel").onchange = () => api("/api/settings", { parallel: +$("parallel").value });
 let lastJobs = "";
@@ -1194,6 +1221,9 @@ function renderJobs(jobs) {
   $("jobsCount").textContent = tracks.length ? "· " + t("ready_of", { a: fin, b: tracks.length }) : "";
   const prog = tracks.reduce((s, j) => s + (["done", "skipped", "error", "cancelled"].includes(j.status) ? 100 : j.progress), 0);
   $("totalBar").style.width = (tracks.length ? prog / tracks.length : 0) + "%";
+  const failed = jobs.filter(j => j.status === "error").length;
+  $("retryAll").hidden = failed < 2;   // a single one has its own button
+  $("retryAll").textContent = t("retry_all", { n: failed });
   const byParent = {};
   jobs.forEach(j => { if (j.parent) (byParent[j.parent] ||= []).push(j); });
   const html = jobs.map(j => {
@@ -1251,9 +1281,54 @@ async function newStick(d) {
   ejected = false;
   $("drives").value = $("tripDrives").value = d.root;
   if (!UI.usb_ask || !allSongs().length || document.querySelector("dialog[open]") || (S && S.copy.running)) return;
-  if (!await ask(t("usb_found", { r: driveName(d) }), t("yes_copy"))) return;
-  try { await api("/api/usb-copy", { root: d.root }); poll(); } catch (e) { toast(e.message, "bad"); }
+  openStick(d.root, "stick_found");
 }
+// What to copy: folders are ticked, except those left out the last time.
+let STICK = null;   // { root, title, off: the folders left out }
+const stickRows = () => FOLDERS.map(f => ({ folder: f.folder, songs: f.songs.filter(x => !x.video || $("usbVideos").checked) })).filter(f => f.songs.length);
+async function openStick(root, title = "stick_title") {
+  await loadLibrary();
+  if (document.querySelector("dialog[open]")) return;
+  STICK = { root, title, off: new Set(JSON.parse(localStorage.getItem("usb_off") || "[]")) };
+  if (!allSongs().length) $("usbVideos").checked = true;   // only videos here
+  if (stickRows().every(f => STICK.off.has(f.folder))) STICK.off.clear();
+  renderStick(); $("stick").showModal();
+}
+function renderStick(list = true) {
+  if (!STICK) return;
+  const d = DRIVES.find(x => x.root === STICK.root), rows = stickRows(), on = rows.filter(f => !STICK.off.has(f.folder));
+  const all = on.flatMap(f => f.songs), video = all.filter(x => x.video).length, size = all.reduce((a, x) => a + x.size, 0);
+  $("stickTitle").textContent = t(STICK.title, { r: d ? driveName(d) : STICK.root });
+  if (list) $("stickFolders").innerHTML = rows.map(f => {
+    const v = f.songs.filter(x => x.video).length;
+    return `<label class="line"><input type="checkbox" data-folder="${esc(f.folder)}" ${STICK.off.has(f.folder) ? "" : "checked"}>
+      <span class="n" title="${esc(f.folder)}">📁 ${esc(f.folder || t("main_folder"))}</span><span class="d">${esc(things(f.songs.length - v, v))} · ${fmtSize(f.songs.reduce((a, x) => a + x.size, 0))}</span></label>`;
+  }).join("");
+  $("stickFolders").hidden = !rows.length;
+  $("stickAll").textContent = t(rows.length && on.length === rows.length ? "pack_none" : "pack_all");
+  $("stickSum").textContent = t("stick_sum", { m: all.length - video, v: video, size: fmtSize(size) });
+  $("stickNote").hidden = !d || size <= d.free;
+  $("stickNote").textContent = d ? t("stick_tight", { free: fmtSize(d.free) }) : "";
+  $("stickCopy").disabled = !on.length;
+}
+$("usbVideos").onchange = () => renderStick();
+$("stickFolders").addEventListener("change", e => {
+  const f = e.target.dataset.folder; e.target.checked ? STICK.off.delete(f) : STICK.off.add(f); renderStick(false);
+});
+$("stickAll").onclick = () => {
+  const rows = stickRows(), some = rows.some(f => STICK.off.has(f.folder));
+  rows.forEach(f => some ? STICK.off.delete(f.folder) : STICK.off.add(f.folder)); renderStick();
+};
+$("stickCopy").onclick = async () => {
+  const folders = stickRows().map(f => f.folder).filter(f => !STICK.off.has(f));
+  $("stickCopy").disabled = true;
+  try {
+    await api("/api/usb-copy", { root: STICK.root, videos: $("usbVideos").checked, folders });
+    localStorage.setItem("usb_off", JSON.stringify([...STICK.off]));
+    $("stick").close(); poll();
+  } catch (e) { toast(e.message, "bad"); }
+  $("stickCopy").disabled = false;
+};
 function renderCopy(c) {
   const el = $(c.what === "trip" ? "tripCopyStatus" : "usbStatus");
   if (c.running) { ejected = false; el.innerHTML = `${esc(t("copying", { d: c.done, t: c.total }))} <span class="hint">${esc(c.current)}</span>`; }
@@ -1284,11 +1359,8 @@ async function loadDrives() {
   } catch (e) { /* ignore */ }
 }
 setInterval(loadDrives, 4000);  // notices a stick as soon as it is plugged in
-$("copyUsb").onclick = async () => {
-  const root = $("drives").value; if (!root) return;
-  const d = (DRIVES || []).find(x => x.root === root);
-  if (!await ask(t("ask_copy", { r: d ? driveName(d) : root }), t("yes_copy"))) return;
-  try { await api("/api/usb-copy", { root, videos: $("usbVideos").checked && !$("usbVideosLabel").hidden }); poll(); } catch (e) { toast(e.message, "bad"); }
+$("copyUsb").onclick = () => {
+  if ($("drives").value) openStick($("drives").value);
 };
 
 $("ejectUsb").onclick = async () => {
@@ -1327,7 +1399,7 @@ $("forget").onclick = async () => {
   if (!await ask(t("ask_forget"), t("yes_forget"))) return;
   await api("/api/history/clear", {}); poll();
 };
-const fmtSize = b => b > 1e6 ? (b / 1e6).toFixed(1) + " MB" : Math.round(b / 1e3) + " KB";
+const fmtSize = b => b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : b > 1e6 ? (b / 1e6).toFixed(1) + " MB" : Math.round(b / 1e3) + " KB";
 async function loadLibrary() {
   try { FOLDERS = (await api("/api/library")).folders; } catch (e) { return; }
   $("folderList").innerHTML = [...new Set(FOLDERS.map(f => f.folder.split("/")[0]).filter(Boolean))]

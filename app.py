@@ -1150,9 +1150,18 @@ def songs_in(base: Path, kinds: tuple[str, ...] = (".mp3", ".mp4")) -> list[Path
                   key=lambda p: [x.lower() for x in p.relative_to(base).parts])
 
 
-def copy_to_usb(root: str, videos: bool = False) -> None:
+def songs_for_usb(videos: bool, folders: set[str] | None = None) -> list[Path]:
+    """The songs to copy: all of them, or only those in some folders ("" = the main folder)."""
     src = out_dir()
     files = songs_in(src, (".mp3", ".mp4") if videos else (".mp3",))
+    if folders is None:
+        return files
+    wanted = {f or "." for f in folders}
+    return [f for f in files if f.relative_to(src).parent.as_posix() in wanted]
+
+
+def copy_to_usb(root: str, files: list[Path]) -> None:
+    src = out_dir()
     fs = next((d["fs"] for d in removable_drives() if d["root"] == root), "")
     # A FAT32 stick can't hold a file of 4 GB or more: copy the rest, then say which.
     big = [f for f in files if fs.upper() == "FAT32" and f.stat().st_size >= 2 ** 32 - 1]
@@ -1435,7 +1444,11 @@ def retry():
     data = request.get_json(force=True) or {}
     job = JOBS.get(data.get("id"))
     with LOCK:
-        if job and data.get("anyway") and job.status == "skipped":   # "I have it, but get it again"
+        if data.get("all"):   # everything that had a problem, in the order it is shown
+            for j in [JOBS[x] for x in ORDER if x in JOBS and JOBS[x].status == "error"]:
+                update(j, status="queued", message="", progress=0)
+                QUEUE.put(j.id)
+        elif job and data.get("anyway") and job.status == "skipped":   # "I have it, but get it again"
             update(job, opts=dict(job.opts, skip_done=False, max_minutes=0), status="queued", message="", progress=0)
             QUEUE.put(job.id)
         elif job and job.status in ("error", "cancelled"):
@@ -1906,7 +1919,11 @@ def usb_copy():
     root, videos = str(data.get("root", "")), bool(data.get("videos"))
     if root and out_dir().resolve().is_relative_to(Path(root).resolve()):
         return jsonify(error=M("err_on_stick")), 400   # copying would only make everything double
-    return start_copy(root, lambda: copy_to_usb(root, videos))
+    folders = {str(f) for f in data["folders"]} if isinstance(data.get("folders"), list) else None
+    files = songs_for_usb(videos, folders)
+    if not files:
+        return jsonify(error=M("err_trip_empty")), 400
+    return start_copy(root, lambda: copy_to_usb(root, files))
 
 
 @app.post("/api/trip/plan")

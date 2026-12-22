@@ -34,7 +34,7 @@
 - 🧳 **Φτιάξε ταξίδι**: λες «2 ώρες» και διαλέγει τραγούδια που κρατάνε τόσο, ζωηρά στην αρχή και ήρεμα στο τέλος.
 - 🎄 **Έτοιμες συλλογές** με ένα κλικ: κάλαντα, παιδικά, νανουρίσματα, παραμύθια, τραγούδια από ταινίες και άλλα, στα ελληνικά ή στα αγγλικά.
 - 🔥 **Συλλογές για εφήβους και ενήλικες**: τα τρεντ της εποχής, ποπ, ραπ, λαϊκά, νησιώτικα, ροκ, μιξ… και κουμπί **🔄 Φέρε καινούργια** σε όλες.
-- 🚗 **Αντιγραφή στο USB** με τη σωστή σειρά. Όσα υπάρχουν ήδη στο στικάκι παραλείπονται.
+- 🚗 **Αντιγραφή στο USB** με τη σωστή σειρά. Διαλέγεις ποιοι φάκελοι θα μπουν. Όσα υπάρχουν ήδη στο στικάκι παραλείπονται.
 - ▶️ **Ακούς** τα τραγούδια μέσα στην εφαρμογή και **σβήνεις** όσα δεν θέλεις.
 - 🌐 Όλη η εφαρμογή στα **ελληνικά ή στα αγγλικά** (ΕΛ / EN πάνω δεξιά).
 - 🔄 **Ενημερώνεται μόνη της**: όταν βγαίνει νέα έκδοση, πατάς **Ενημέρωση τώρα**.
@@ -78,7 +78,7 @@
 3. Στο **Αποθήκευση σε 📁** διαλέγεις σε ποιον φάκελο του υπολογιστή πάνε. Δίπλα, προαιρετικά, γράψε όνομα
    για **νέο φάκελο** (π.χ. «Παιδικά») και φτιάχνεται μόνος του. Στις έτοιμες συλλογές αλλάζεις το όνομα στο παράθυρό τους.
 4. Όταν τελειώσουν, η εφαρμογή σου το λέει (με ένα απαλό «ντιν», και στα Windows αναβοσβήνει το κουμπί της κάτω στη γραμμή).
-   Βάλε το **USB στικάκι** και πάτα **Αντιγραφή όλων στο USB**. Πριν το βγάλεις, πάτα **⏏ Ασφαλής αφαίρεση**.
+   Βάλε το **USB στικάκι** και πάτα **Αντιγραφή στο USB**. Διάλεξε ποιοι φάκελοι θα μπουν (την επόμενη φορά τους θυμάται). Πριν το βγάλεις, πάτα **⏏ Ασφαλής αφαίρεση**.
 
 <p align="center"><img src="docs/search-el.png" width="780" alt="Αναζήτηση τραγουδιών"></p>
 
@@ -223,7 +223,7 @@ to a **USB stick** in one click. The whole app is available in **English and Gre
 - 🧳 **Make a trip**: say "2 hours" and it picks songs that last that long, lively first and calm at the end.
 - 🎄 **Ready-made collections** in one click: carols, kids' songs, lullabies, fairy tales, movie songs and more, in English or Greek.
 - 🔥 **Collections for teens and adults**: what's trending now, pop, rap, Greek folk, rock, mixes… with a **🔄 Find new songs** button in every one.
-- 🚗 **Copy to USB** in the right order; songs already on the stick are skipped.
+- 🚗 **Copy to USB** in the right order. You pick which folders to copy; songs already on the stick are skipped.
 - ▶️ **Listen** to songs inside the app and **delete** the ones you don't want.
 - 🔄 **Updates itself**: when a new version is out, press **Update now**.
 
@@ -259,7 +259,7 @@ click **More info → Run anyway** (the app has no paid code-signing certificate
 3. **Save to 📁** picks the folder on your computer. Next to it you can type a name for a **new folder**
    (e.g. "Kids songs") and it is made for you. Ready-made collections let you rename their folder in their window.
 4. When they are finished the app tells you (a soft "ding", and on Windows its taskbar button blinks). Plug in a
-   **USB stick** and press **Copy all songs to USB**. Press **⏏ Safely remove** before you pull it out.
+   **USB stick** and press **Copy to USB**. Pick which folders to copy (it remembers them for next time). Press **⏏ Safely remove** before you pull it out.
 
 <p align="center"><img src="docs/search-en.png" width="780" alt="Searching for songs"></p>
 
