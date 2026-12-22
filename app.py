@@ -94,7 +94,9 @@ class JsonStore:
         self.lock = threading.RLock()
         self.data = dict(defaults or {})
         try:
-            self.data.update(json.loads(path.read_text(encoding="utf-8")))
+            saved = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(saved, dict):
+                self.data.update(saved)
         except (OSError, ValueError):
             pass
 
@@ -117,9 +119,21 @@ FOUND = JsonStore(FOUND_FILE)
 
 
 def out_dir() -> Path:
+    """Where songs are saved. If the chosen folder can't be reached (it is on a
+    USB stick that was pulled out, say), the usual folder is used until it's back."""
     p = Path(SETTINGS.data["output_dir"])
-    p.mkdir(parents=True, exist_ok=True)
-    return p
+    try:
+        p.mkdir(parents=True, exist_ok=True)
+        return p
+    except OSError:
+        DEFAULT_OUT.mkdir(parents=True, exist_ok=True)
+        return DEFAULT_OUT
+
+
+def missing_dir() -> str:
+    """The chosen folder, if it can't be reached right now."""
+    p = Path(SETTINGS.data["output_dir"])
+    return "" if out_dir() == p else str(p)
 
 
 def in_history(folder: str, video_id: str | None) -> bool:
@@ -612,6 +626,7 @@ class Job:
     video_id: str = ""
     name: str = ""            # song name to use instead of the video's title (ready-made collections)
     fallback: str = ""        # what to search for if the video has disappeared
+    instead_of: str = ""      # the video that had disappeared, once another one has taken its place
     parent: str = ""
     created: float = field(default_factory=time.time)
 
@@ -707,6 +722,8 @@ def friendly_error(err: object) -> dict:
         return M("err_private")
     if "not a bot" in low:
         return M("err_bot")
+    if "live event will begin" in low or "premieres in" in low or "premiere will begin" in low:
+        return M("err_live")
     if any(x in low for x in ("video unavailable", "is unavailable", "not available", "no longer available", "been removed", "been terminated")):
         return M("err_unavailable")
     if "getaddrinfo" in low or "unable to download webpage" in low or "timed out" in low:
@@ -762,7 +779,8 @@ def resolve(job: Job) -> None:
         if not videos:
             raise UserError("err_search_none")
         # For a collection's song take one of normal length, not "1 hour of songs".
-        e = next((v for v in videos if not unavailable(v) and (not job.name or 30 <= (v.get("duration") or 0) <= 900)),
+        e = next((v for v in videos if not unavailable(v) and v.get("id") != (job.instead_of or None)
+                  and (not job.name or 30 <= (v.get("duration") or 0) <= 900)),
                  None if job.name else videos[0])
         if not e:
             raise UserError("err_search_none")
@@ -835,6 +853,7 @@ def download_track(job: Job) -> None:
     folder = job.folder
     skip = o.get("skip_done", True)
     video = is_video(o)
+    base = out_dir()   # stays the same until this song is finished
     if skip and in_history(folder, history_id(o, job.video_id)):
         update(job, status="skipped", progress=100, message=M("already_before"))
         return
@@ -886,6 +905,8 @@ def download_track(job: Job) -> None:
                 raw = ydl.extract_info(raw["url"], ie_key=raw.get("ie_key"), download=False, process=False)
             if raw.get("_type") in ("playlist", "multi_video"):
                 raise UserError("err_is_playlist")
+            if raw.get("is_live") or raw.get("live_status") in ("is_live", "is_upcoming"):
+                raise UserError("err_live")   # it would go on downloading for as long as the broadcast lasts
             vid = raw.get("id") or job.video_id
             if skip and in_history(folder, history_id(o, vid)):
                 update(job, status="skipped", progress=100, message=M("already_before"), video_id=vid)
@@ -899,7 +920,7 @@ def download_track(job: Job) -> None:
             fname = safe_name(file_title)
             if job.track_no:
                 fname = f"{job.track_no:0{max(2, len(str(job.track_total)))}d} - {fname}"
-            final = out_dir() / folder / (fname + ".mp3")
+            final = base / folder / (fname + ".mp3")
             chapters = usable_chapters(raw) if o.get("split_chapters", True) and not video else []
             longest = int(o.get("max_minutes") or 0)
             if longest and duration > longest * 60 and not chapters and not job.name:
@@ -911,15 +932,15 @@ def download_track(job: Job) -> None:
                 if not picked:
                     raise UserError("err_no_video")
                 label = lines_label(video_lines(picked[0]))
-                final = out_dir() / folder / (fname + (f" ({label})" if label else "") + ".mp4")
+                final = base / folder / (fname + (f" ({label})" if label else "") + ".mp4")
                 sizes["total"] = sum(f.get("filesize") or f.get("filesize_approx") or 0 for f in picked)
             if final.exists() and not chapters:
                 update(job, status="skipped", progress=100, message=M("already_file"),
-                       file=str(final.relative_to(out_dir())))
-                add_history(folder, history_id(o, vid), file_title, [final.relative_to(out_dir()).as_posix()], job.track_no)
+                       file=str(final.relative_to(base)))
+                add_history(folder, history_id(o, vid), file_title, [final.relative_to(base).as_posix()], job.track_no)
                 return
 
-            for place in {WORK_DIR, out_dir()} if sizes["total"] else ():
+            for place in {WORK_DIR, base} if sizes["total"] else ():
                 if shutil.disk_usage(place).free < sizes["total"] * 2 + 300_000_000:
                     raise UserError("err_space", gb=round((sizes["total"] * 2 + 300_000_000) / 1e9, 1))
             info = ydl.process_ie_result(raw, download=True)
@@ -940,7 +961,7 @@ def download_track(job: Job) -> None:
                      cover=tmp / "cover.jpg" if has_cover else None, duration=duration)
             final.parent.mkdir(parents=True, exist_ok=True)
             shutil.move(str(part), final)
-            rel = final.relative_to(out_dir()).as_posix()
+            rel = final.relative_to(base).as_posix()
             add_history(folder, history_id(o, vid), file_title, [rel], job.track_no)
             wanted = o.get("height", 0)
             less = bool(wanted and video_lines(picked[0]) < wanted * .9)
@@ -956,19 +977,19 @@ def download_track(job: Job) -> None:
             # A long compilation: one MP3 per chapter, in its own folder.
             sub = safe_name(display_title(info.get("title") or file_title, o), 60)
             rel_folder = f"{folder}/{sub}" if folder else sub
-            (out_dir() / rel_folder).mkdir(parents=True, exist_ok=True)
+            (base / rel_folder).mkdir(parents=True, exist_ok=True)
             width = max(2, len(str(len(chapters))))
             files = []
             for i, (start, end, ch_title) in enumerate(chapters, 1):
                 update(job, message=M("making_part", i=i, n=len(chapters)), progress=62 + 36 * (i - 1) / len(chapters))
                 title = display_title(ch_title, o)
-                dest = out_dir() / rel_folder / f"{i:0{width}d} - {safe_name(title)}.mp3"
+                dest = base / rel_folder / f"{i:0{width}d} - {safe_name(title)}.mp3"
                 part = tmp / f"part{i}.mp3"
                 cut = [(max(a, start) - start, min(b, end) - start) for a, b in talk if b > start and a < end]
                 encode_mp3(audio, part, o, start=start, length=end - start, cut=cut, duration=end - start)
                 tag_mp3(part, title, artist, display_title(info.get("title") or file_title, o), i, len(chapters), cover)
                 shutil.move(str(part), dest)
-                files.append(dest.relative_to(out_dir()).as_posix())
+                files.append(dest.relative_to(base).as_posix())
             add_history(folder, vid, file_title, files, job.track_no)
             update(job, status="done", progress=100, file=rel_folder,
                    message=M("split_done", n=len(chapters), folder=rel_folder))
@@ -981,7 +1002,7 @@ def download_track(job: Job) -> None:
         tag_mp3(part, tag_title, artist, album, job.track_no, job.track_total, cover)
         final.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(part), final)
-        rel = final.relative_to(out_dir()).as_posix()
+        rel = final.relative_to(base).as_posix()
         add_history(folder, vid, file_title, [rel], job.track_no)
         update(job, status="done", progress=100, file=rel,
                message=M("done_file", file=rel, s=round(sum(b - a for a, b in talk))))
@@ -993,21 +1014,26 @@ def worker() -> None:
     while True:
         jid = QUEUE.get()
         job = JOBS.get(jid)
-        if not job or job.status == "cancelled":
+        if not job or job.status != "queued":
             continue
         with GATE:
-            if job.status == "cancelled":
-                continue
+            with LOCK:   # a song that was stopped and tried again is in the queue twice: make it once
+                if job.status != "queued":
+                    continue
+                job.status = "looking"
             try:
                 if job.kind == "resolve":
                     resolve(job)
                 elif job.kind == "track":
                     download_track(job)
+                if job.instead_of and job.file:   # so the collection shows that you have it
+                    add_history(job.folder, history_id(job.opts, job.instead_of), job.title, [Path(job.file).as_posix()], 0)
             except Exception as e:  # noqa: BLE001
                 problem = friendly_error(e)
-                if job.fallback and problem["k"] in ("err_unavailable", "err_private", "err_age"):
-                    # A collection's video has disappeared: search for the same song instead.
-                    update(job, kind="resolve", url="ytsearch5:" + job.fallback, fallback="", status="queued", message="")
+                if job.fallback and problem["k"] in ("err_unavailable", "err_private", "err_age", "err_bot"):
+                    # YouTube no longer gives a collection's video: search for the same song instead.
+                    update(job, kind="resolve", url="ytsearch5:" + job.fallback, fallback="", status="queued", message="",
+                           instead_of=job.video_id)
                     QUEUE.put(job.id)
                     continue
                 if not isinstance(e, yt_dlp.utils.DownloadError):
@@ -1256,7 +1282,7 @@ def state():
         jobs = [asdict(JOBS[j]) for j in ORDER if j in JOBS]
     for j in jobs:
         j["video"] = is_video(j.pop("opts", None) or {})
-    return jsonify(jobs=jobs, copy=COPY, output_dir=str(out_dir()), parallel=GATE.limit(),
+    return jsonify(jobs=jobs, copy=COPY, output_dir=str(out_dir()), output_missing=missing_dir(), parallel=GATE.limit(),
                    playlists=playlists_list(), history=len(HISTORY.data),
                    ytdlp=YTDLP_VERSIONS.get("yt-dlp") or yt_dlp.version.__version__,
                    update_ready=UPDATE_STATUS.get("ready", ""),
@@ -1287,8 +1313,8 @@ def quit_app() -> None:
 
 def busy() -> bool:
     """True while songs are still waiting or being made."""
-    with LOCK:
-        return any(j.status not in ("done", "skipped", "error", "cancelled") for j in JOBS.values())
+    with LOCK:   # ("playlist" is only the heading above a playlist's songs)
+        return any(j.status not in ("done", "skipped", "error", "cancelled", "playlist") for j in JOBS.values())
 
 
 def read_opts(data: dict) -> dict:
@@ -1406,11 +1432,15 @@ def history_clear():
 
 @app.post("/api/retry")
 def retry():
-    jid = (request.get_json(force=True) or {}).get("id")
-    job = JOBS.get(jid)
-    if job and job.status in ("error", "cancelled"):
-        update(job, status="queued", message="", progress=0)
-        QUEUE.put(job.id)
+    data = request.get_json(force=True) or {}
+    job = JOBS.get(data.get("id"))
+    with LOCK:
+        if job and data.get("anyway") and job.status == "skipped":   # "I have it, but get it again"
+            update(job, opts=dict(job.opts, skip_done=False, max_minutes=0), status="queued", message="", progress=0)
+            QUEUE.put(job.id)
+        elif job and job.status in ("error", "cancelled"):
+            update(job, status="queued", message="", progress=0)
+            QUEUE.put(job.id)
     return jsonify(ok=True)
 
 
@@ -1637,7 +1667,7 @@ def rename_song():
     else:
         dest_dir = target.parent
     dest = dest_dir / (name + target.suffix)
-    if dest == target:
+    if dest == target and dest.name == target.name:   # (Windows calls "song" and "Song" equal)
         return jsonify(ok=True, path=target.relative_to(base).as_posix())
     try:
         if dest.exists() and not os.path.samefile(dest, target):   # same file: only capitals changed
@@ -1663,7 +1693,7 @@ def rename_song():
                 tags.save(dest, v2_version=3, v1=0)
         except Exception:  # noqa: BLE001  (a file without tags keeps working)
             pass
-    old_rel, new_rel = target.relative_to(base).as_posix(), dest.relative_to(base).as_posix()
+    old_rel, new_rel = target.relative_to(base).as_posix(), dest.resolve().relative_to(base).as_posix()
     with HISTORY.lock:
         for v in HISTORY.data.values():
             if old_rel in (v.get("files") or []):
@@ -1874,6 +1904,8 @@ def drives():
 def usb_copy():
     data = request.get_json(force=True) or {}
     root, videos = str(data.get("root", "")), bool(data.get("videos"))
+    if root and out_dir().resolve().is_relative_to(Path(root).resolve()):
+        return jsonify(error=M("err_on_stick")), 400   # copying would only make everything double
     return start_copy(root, lambda: copy_to_usb(root, videos))
 
 

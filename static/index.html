@@ -73,6 +73,8 @@ applyLook();
   .banner button.icon { background: none; color: inherit; opacity: .7; }
   .banner button.icon:hover { opacity: 1; }
   /* a link that was just copied */
+  .banner.warn { background: #fff6e0; color: #7a5200; border-color: #f0dca6; }
+  :root[data-theme=dark] .banner.warn { background: #3a2f14; color: #ffd98a; border-color: #5c4a1f; }
   .banner.clip { background: #e8f0ff; color: #1d3f91; border-color: #c5d6ff; }
   :root[data-theme=dark] .banner.clip { background: #1a2542; color: #b9cdff; border-color: #2c3f72; }
   #clipImg { width: 64px; height: 36px; object-fit: cover; border-radius: 6px; background: #000; flex: none; }
@@ -270,6 +272,12 @@ applyLook();
     <span id="clipText"></span><span class="spacer"></span>
     <button class="small green" id="clipGet"></button>
     <button class="icon" id="clipNo" data-i-title="close">✕</button>
+  </div>
+
+  <!-- The save folder can't be reached (the stick was pulled out) -->
+  <div class="banner warn" id="whereBanner" hidden>
+    <span>⚠ <span id="whereText"></span></span><span class="spacer"></span>
+    <button class="small" id="whereChange" data-i="change_folder"></button>
   </div>
 
   <!-- One box: type to search, or paste links -->
@@ -551,7 +559,11 @@ const I18N = {
     stop_waiting: "Σταμάτα όσα περιμένουν", clear_finished: "Καθάρισε τα τελειωμένα",
     st_queued: "Περιμένει", st_looking: "Αναζήτηση", st_downloading: "Κατέβασμα", st_converting: "Φτιάχνει MP3", st_converting_video: "Φτιάχνει MP4",
     st_done: "Έτοιμο ✓", st_skipped: "Το έχεις ήδη", st_error: "Πρόβλημα", st_cancelled: "Ακυρώθηκε",
-    retry: "Ξαναδοκίμασε", pl_uptodate: "Ενημερωμένη ✓",
+    retry: "Ξαναδοκίμασε", anyway: "Κατέβασέ το έτσι κι αλλιώς",
+    where_missing: a => `Δεν βρίσκω τον φάκελο «${a.f}». Μήπως είναι σε στικάκι που έβγαλες; Μέχρι να ξαναβρεθεί, τα τραγούδια μπαίνουν στο «${a.p}».`,
+    err_live: "Αυτό είναι ζωντανή μετάδοση. Θα μπορεί να κατέβει αφού τελειώσει.",
+    err_on_stick: "Τα τραγούδια αποθηκεύονται ήδη πάνω σε αυτό το στικάκι. Δεν χρειάζεται αντιγραφή.",
+    pl_uptodate: "Ενημερωμένη ✓",
     pl_ready: a => `${a.fin} / ${a.n} έτοιμα` + (a.err ? ` · ${a.err} με πρόβλημα` : ""),
     in_folder: a => `Φάκελος: ${a.f}`,
     playlists: "Οι λίστες σου στο YouTube", check_all: "⟳ Έλεγξε όλες για νέα τραγούδια",
@@ -708,7 +720,11 @@ const I18N = {
     stop_waiting: "Stop waiting ones", clear_finished: "Clear finished",
     st_queued: "Waiting", st_looking: "Looking up", st_downloading: "Downloading", st_converting: "Making MP3", st_converting_video: "Making MP4",
     st_done: "Done ✓", st_skipped: "Already have it", st_error: "Problem", st_cancelled: "Cancelled",
-    retry: "Try again", pl_uptodate: "Up to date ✓",
+    retry: "Try again", anyway: "Download it anyway",
+    where_missing: a => `Can't find the folder “${a.f}”. Is it on a stick that was pulled out? Until it's back, songs are saved in “${a.p}”.`,
+    err_live: "This is a live broadcast. It can be downloaded after it ends.",
+    err_on_stick: "Your songs are already saved on this stick. There is nothing to copy.",
+    pl_uptodate: "Up to date ✓",
     pl_ready: a => `${a.fin} / ${a.n} ready` + (a.err ? ` · ${a.err} with problems` : ""),
     in_folder: a => `Folder: ${a.f}`,
     playlists: "Your YouTube playlists", check_all: "⟳ Check all for new songs",
@@ -974,7 +990,7 @@ $("box").addEventListener("keydown", e => {
 let lastAdded = "";
 async function addText(text) {
   await api("/api/add", { text, folder: $("folder").value, ...opts() });
-  lastAdded = text;
+  lastAdded += "\n" + text;
   poll();
 }
 
@@ -995,8 +1011,10 @@ async function checkClip(e) {
   clipAt = Date.now();
   let c;
   try { c = await api("/api/clipboard"); } catch (e) { return; }
+  // Downloaded from the box already: don't offer it again, not even after the app is reopened.
+  if (c.url && lastAdded.includes(c.url)) localStorage.setItem("clip_seen", c.url);
   const fresh = c.url && c.url !== clipSeen() && !lastAdded.includes(c.url) && !$("box").value.includes(c.url);
-  if (!fresh) { if (CLIP && CLIP.url !== c.url) showClip(null); return; }
+  if (!fresh) { if (CLIP) showClip(null); return; }
   if (!CLIP || CLIP.url !== c.url) showClip(c);
 }
 function clipDone() { if (CLIP) localStorage.setItem("clip_seen", CLIP.url); showClip(null); }
@@ -1084,14 +1102,17 @@ async function poll() {
   clearTimeout(timer);
   let busy = false;
   try {
-    const first = !S;
+    const first = !S, where = S && S.output_dir;
     S = await api("/api/state");
     renderAll();
+    if (where && where !== S.output_dir) loadLibrary();   // another folder, or the stick is back
     if (first && UI.auto_check && S.playlists.length && !S.jobs.length) $("updateAll").click();
     busy = S.copy.running || S.jobs.some(j => ["queued", "looking", "downloading", "converting"].includes(j.status))
            || ["downloading", "restarting"].includes(S.app_update.status);
     const doneCount = S.jobs.filter(j => j.status === "done").length, filmsDone = S.jobs.filter(j => j.status === "done" && j.video).length;
     if (doneCount !== lastDoneCount) { lastDoneCount = doneCount; loadLibrary(); }
+    // "Clear finished" was pressed meanwhile: count from there.
+    if (doneCount < doneAtStart) doneAtStart = filmsAtStart = 0;
     if (wasBusy && !busy && doneCount > doneAtStart && !S.copy.running) allDone(doneCount - doneAtStart - (filmsDone - filmsAtStart), filmsDone - filmsAtStart);
     if (!wasBusy && busy) { doneAtStart = doneCount; filmsAtStart = filmsDone; if (!S.copy.running) showDone(null); }
     wasBusy = busy;
@@ -1103,6 +1124,8 @@ function renderAll() {
   if (!S) return;
   renderJobs(S.jobs); renderCopy(S.copy); renderPlaylists(S.playlists); renderUpdate(S); showDone(DONE);
   showWhere(S.output_dir);
+  $("whereBanner").hidden = !S.output_missing;
+  $("whereText").textContent = S.output_missing ? t("where_missing", { f: S.output_missing, p: S.output_dir }) : "";
   if (document.activeElement !== $("parallel")) $("parallel").value = S.parallel;
   $("forget").textContent = t("forget", { n: S.history });
   $("forget").disabled = !S.history;
@@ -1162,9 +1185,10 @@ $("updBtn").onclick = async () => {
 $("clear").onclick = () => api("/api/clear", {}).then(poll);
 $("cancel").onclick = () => api("/api/cancel", {}).then(poll);
 $("parallel").onchange = () => api("/api/settings", { parallel: +$("parallel").value });
+let lastJobs = "";
 function renderJobs(jobs) {
   $("jobsCard").hidden = !jobs.length;
-  if (!jobs.length) { $("jobs").innerHTML = ""; return; }
+  if (!jobs.length) { $("jobs").innerHTML = lastJobs = ""; return; }
   const tracks = jobs.filter(j => j.kind !== "playlist" && j.kind !== "resolve" || j.status === "error");
   const fin = tracks.filter(j => ["done", "skipped", "error", "cancelled"].includes(j.status)).length;
   $("jobsCount").textContent = tracks.length ? "· " + t("ready_of", { a: fin, b: tracks.length }) : "";
@@ -1172,7 +1196,7 @@ function renderJobs(jobs) {
   $("totalBar").style.width = (tracks.length ? prog / tracks.length : 0) + "%";
   const byParent = {};
   jobs.forEach(j => { if (j.parent) (byParent[j.parent] ||= []).push(j); });
-  $("jobs").innerHTML = jobs.map(j => {
+  const html = jobs.map(j => {
     if (j.kind === "playlist") {
       const kids = byParent[j.id] || [];
       const f = kids.filter(k => ["done", "skipped"].includes(k.status)).length;
@@ -1186,6 +1210,9 @@ function renderJobs(jobs) {
     const m = msg(j.message);
     const line = j.status === "error" ? `<div class="m err">${esc(m)}
           <button class="small" onclick="retry('${j.id}')">${esc(t("retry"))}</button></div>`
+      : j.status === "cancelled" ? `<div class="m"><button class="small" onclick="retry('${j.id}')">${esc(t("retry"))}</button></div>`
+      : j.status === "skipped" && ["already_before", "too_long"].includes(j.message.k) ? `<div class="m">${esc(m)}
+          <button class="small" onclick="retry('${j.id}', true)">${esc(t("anyway"))}</button></div>`
       : m ? `<div class="m">${esc(m)}</div>` : "";
     return `<div class="job ${j.parent ? "child" : ""}">
       <div class="t" title="${esc(j.source)}">${j.video ? "🎬 " : ""}${esc(j.title || j.source)}</div>
@@ -1193,8 +1220,9 @@ function renderJobs(jobs) {
       ${active || j.status === "queued" ? `<div class="bar"><div style="width:${j.progress}%"></div></div>` : ""}
       ${line}</div>`;
   }).join("");
+  if (html !== lastJobs) $("jobs").innerHTML = lastJobs = html;
 }
-window.retry = (id) => api("/api/retry", { id }).then(poll);
+window.retry = (id, anyway = false) => api("/api/retry", { id, anyway }).then(poll);
 
 // ---- Playlists
 function renderPlaylists(pls) {
@@ -1234,6 +1262,7 @@ function renderCopy(c) {
   else if (c.finished) el.innerHTML = `<span class="ok">${esc(t("copy_done", { c: c.copied, s: c.skipped }))}</span>`;
   $("copyUsb").disabled = $("ejectUsb").disabled = c.running || !$("drives").value;
   $("tripCopy").disabled = c.running || !$("tripDrives").value;
+  $("ejectUsb").hidden = !DRIVES.length || !(S && S.eject);
 }
 async function loadDrives() {
   try {
@@ -1285,15 +1314,15 @@ function showWhere(path) {
   $("whereBtn").title = t("where_tip", { p: path });
 }
 async function pickFolder() {
-  try { const r = await api("/api/pick-folder", {}); showWhere(r.output_dir); loadLibrary(); }
+  try { const r = await api("/api/pick-folder", {}); showWhere(r.output_dir); loadLibrary(); poll(); }
   catch (e) {
     const p = prompt(t("prompt_folder"), $("outdir").textContent);
-    if (p) try { const r = await api("/api/settings", { output_dir: p }); showWhere(r.output_dir); loadLibrary(); }
+    if (p) try { const r = await api("/api/settings", { output_dir: p }); showWhere(r.output_dir); loadLibrary(); poll(); }
            catch (e2) { toast(e2.message, "bad"); }
   }
 }
 $("change").onclick = pickFolder;
-$("whereBtn").onclick = pickFolder;
+$("whereBtn").onclick = $("whereChange").onclick = pickFolder;
 $("forget").onclick = async () => {
   if (!await ask(t("ask_forget"), t("yes_forget"))) return;
   await api("/api/history/clear", {}); poll();
@@ -1393,8 +1422,8 @@ const musicFolders = () => FOLDERS.filter(f => music(f).length);
 function playSong(path) {
   const s = allSongs().find(x => x.path === path); if (!s) return;
   playing = path;
-  player.src = pathUrl("/api/file/", path); player.play();
-  $("nowName").textContent = s.name;
+  player.src = pathUrl("/api/file/", path); player.play().catch(() => {});
+  $("nowName").textContent = s.name; $("nowPrev").hidden = $("nowNext").hidden = false;
   $("nowImg").style.visibility = "visible";
   $("nowImg").src = pathUrl("/api/cover/", path);
   $("nowBar").hidden = false;
@@ -1409,7 +1438,7 @@ function playPreview(id, name) {
   if (playing === "yt:" + id) { togglePlay(); return; }
   playing = "yt:" + id; playOrder = null;
   player.src = "/api/preview/" + id; player.play().catch(() => {});
-  $("nowName").textContent = name;
+  $("nowName").textContent = name; $("nowPrev").hidden = $("nowNext").hidden = true;   // there is only this one
   $("nowImg").style.visibility = "visible";
   $("nowImg").src = `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
   $("nowBar").hidden = false;
