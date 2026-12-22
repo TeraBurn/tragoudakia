@@ -1675,8 +1675,12 @@ def rename_song():
     typed = str(data.get("name", "")).strip()
     name = safe_name(typed, 100) if typed else target.stem
     if "folder" in data:
-        parts = [safe_name(p, 60) for p in re.split(r"[\\/]+", str(data["folder"])) if p.strip(" .")][:3]
-        dest_dir = base.joinpath(*parts)
+        there = (base / str(data["folder"]).strip()).resolve()
+        if there.is_relative_to(base) and there.is_dir():
+            dest_dir = there    # a folder that exists keeps its own name, whatever is in it
+        else:
+            parts = [safe_name(p, 60) for p in re.split(r"[\\/]+", str(data["folder"])) if p.strip(" .")][:3]
+            dest_dir = base.joinpath(*parts)
     else:
         dest_dir = target.parent
     dest = dest_dir / (name + target.suffix)

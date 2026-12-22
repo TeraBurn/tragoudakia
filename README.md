@@ -86,6 +86,7 @@
 - Τα τραγούδια αποθηκεύονται στο **Μουσική › Τραγουδάκια** (αλλάζει από τις Ρυθμίσεις).
 - Στο «Τα τραγούδια σου» πατάς ▶ για να ακούσεις, ✏ για να αλλάξεις όνομα ή φάκελο και 🗑 για να σβήσεις
   (πάει στον Κάδο, άρα επιστρέφεται). Όταν μαζευτούν πολλά, εμφανίζεται και κουτί αναζήτησης.
+- Για πολλά τραγούδια μαζί πάτα **☑ Επιλογή**, τσέκαρε όσα θέλεις (ή ολόκληρο φάκελο) και μετά **Μετακίνηση** ή **Διαγραφή**
 
 **Λίστες που μεγαλώνουν:** κάθε λίστα που κατεβάζεις μένει στο «Οι λίστες σου στο YouTube». Φτιάξε μια
 λίστα στο YouTube για τα παιδιά, πρόσθετε εκεί τραγούδια και πάτα **Νέα τραγούδια;**: κατεβαίνουν
@@ -267,6 +268,7 @@ click **More info → Run anyway** (the app has no paid code-signing certificate
 - Songs are saved in **Music › Τραγουδάκια** (change it in Settings).
 - In *Your songs*, ▶ plays a song, ✏ changes its name or folder and 🗑 moves it to the Recycle Bin / Trash.
   A search box appears once there are many.
+- Many songs at once: press **☑ Select**, tick the songs (or a whole folder), then **Move** or **Delete**.
 - **Growing playlists:** every playlist you download is listed under *Your YouTube playlists*. Add songs to it on
   YouTube, then press **New songs?** – only the new ones are downloaded.
 

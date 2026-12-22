@@ -148,6 +148,15 @@ applyLook();
   .song .del, .song .edit { opacity: 0; background: none; color: var(--muted); }
   .song:hover .del, .song:hover .edit, .song .del:focus-visible, .song .edit:focus-visible { opacity: 1; }
   .song .del:hover { color: var(--accent-dark); }
+  /* picking many songs */
+  #pickBar { background: #e8f0ff; color: #1d3f91; border: 1px solid #c5d6ff; border-radius: 10px; padding: 7px 10px; margin-bottom: 8px; font-size: .88rem; }
+  :root[data-theme=dark] #pickBar { background: #1a2542; color: #b9cdff; border-color: #2c3f72; }
+  .lib input[type=checkbox] { flex: none; margin: 0; cursor: pointer; }
+  .lib.picking .song { cursor: pointer; }
+  .lib.picking .song .del, .lib.picking .song .edit { display: none; }
+  .song.picked { background: rgba(58,123,253,.12); }
+  #move { width: min(460px, 94vw); }
+  #move select, #move input { width: 100%; }
   .song .edit:hover { color: var(--blue); }
   #libSearch { width: 200px; padding: 3px 10px; font-weight: 400; font-size: .85rem; border-radius: 20px; }
   .play { background: var(--blue); color: #fff; }
@@ -344,6 +353,7 @@ applyLook();
   <section class="card">
     <h2><span data-i="songs"></span> <span class="muted" id="songCount"></span><span class="spacer"></span>
       <input type="text" id="libSearch" data-i-ph="lib_search" autocomplete="off" spellcheck="false" hidden>
+      <button class="small" id="pickStart" data-i="pick" data-i-title="pick_tip" hidden></button>
       <button class="small blue" id="openFolder" data-i="open_folder"></button>
       <button class="small" id="refreshLib" data-i-title="refresh">↻</button></h2>
     <div class="usb" id="usbBox">
@@ -355,6 +365,13 @@ applyLook();
         <button class="small primary" id="openTrip" data-i="trip_btn" data-i-title="trip_tip"></button>
       </div>
       <div id="usbStatus"></div>
+    </div>
+    <div class="row" id="pickBar" hidden>
+      <b id="pickSum"></b><span class="spacer"></span>
+      <button class="small" id="pickAll"></button>
+      <button class="small blue" id="pickMove" data-i="pick_move"></button>
+      <button class="small primary" id="pickDel" data-i="pick_del"></button>
+      <button class="small" id="pickEnd" data-i="cancel"></button>
     </div>
     <div class="lib" id="library"></div>
   </section>
@@ -494,6 +511,16 @@ applyLook();
   <div class="dlg-foot"><span class="spacer"></span><button data-close data-i="cancel"></button><button class="primary" id="editSave" data-i="save"></button></div>
 </dialog>
 
+<!-- Many songs to another folder -->
+<dialog id="move">
+  <div class="dlg-head"><h2 id="moveTitle"></h2><button class="small" data-close data-i="close"></button></div>
+  <div class="dlg-body">
+    <div class="q" data-i="folder"></div><select id="moveTo"></select>
+    <div id="moveNewBox" hidden><div class="q" data-i="move_name"></div><input type="text" id="moveNew" autocomplete="off" spellcheck="false"></div>
+  </div>
+  <div class="dlg-foot"><span class="spacer"></span><button data-close data-i="cancel"></button><button class="primary" id="moveGo" data-i="move_go"></button></div>
+</dialog>
+
 <!-- Watch a video -->
 <dialog id="film">
   <div class="dlg-head"><h2 id="filmName"></h2><button class="small" id="filmOpen" data-i="film_open"></button><span style="width:6px"></span><button class="small" data-close data-i="close"></button></div>
@@ -613,6 +640,12 @@ const I18N = {
     lib_search: "🔎 Ψάξε στα τραγούδια σου", edit: "Αλλαγή ονόματος ή φακέλου", edit_title: "Αλλαγή ονόματος ή φακέλου", edit_name: "Όνομα",
     edit_hint: "Για να πάει σε άλλον φάκελο, γράψε το όνομά του. Αν δεν υπάρχει, θα φτιαχτεί. Άδειο = κύριος φάκελος.",
     save: "Αποθήκευση", edit_done: "Έγινε.",
+    pick: "☑ Επιλογή", pick_tip: "Διάλεξε πολλά τραγούδια μαζί, για να τα μετακινήσεις ή να τα σβήσεις",
+    pick_sum: a => a.m || a.v ? `Διάλεξες ${things(a.m, a.v)}` : "Πάτα πάνω στα τραγούδια που θέλεις", pick_busy: a => `${a.i} από ${a.n}…`,
+    pick_move: "📁 Μετακίνηση", pick_del: "🗑 Διαγραφή", pick_folder: "Όλος ο φάκελος",
+    ask_delete_many: a => `Να πάνε στον ${MAC ? "Κάδο" : "Κάδο Ανακύκλωσης"}: ${things(a.m, a.v)};`,
+    pick_failed: a => `Έγιναν ${a.ok}, δεν έγιναν ${a.bad}: ${a.why}`,
+    move_title: a => `📁 Μετακίνηση: ${things(a.m, a.v)}`, move_pick: "Διάλεξε φάκελο…", move_new: "➕ Νέος φάκελος…", move_name: "Όνομα νέου φακέλου", move_go: "Μετακίνηση",
     eject: "⏏ Ασφαλής αφαίρεση", eject_tip: "Πάτα το πριν βγάλεις το στικάκι, για να μη χαλάσουν τα τραγούδια",
     eject_done: "Μπορείς να βγάλεις το στικάκι.",
     listen_first: "Άκουσέ το πρώτα εδώ", preview_fail: "Δεν παίζει εδώ. Πάτα ↗ για να το δεις στο YouTube.",
@@ -778,6 +811,12 @@ const I18N = {
     lib_search: "🔎 Search your songs", edit: "Change name or folder", edit_title: "Change name or folder", edit_name: "Name",
     edit_hint: "To put it in another folder, type that folder's name. It is made if it doesn't exist. Empty = main folder.",
     save: "Save", edit_done: "Done.",
+    pick: "☑ Select", pick_tip: "Pick many songs at once, to move or delete them",
+    pick_sum: a => a.m || a.v ? `Selected: ${things(a.m, a.v)}` : "Click the songs you want", pick_busy: a => `${a.i} of ${a.n}…`,
+    pick_move: "📁 Move", pick_del: "🗑 Delete", pick_folder: "The whole folder",
+    ask_delete_many: a => `Move to the ${MAC ? "Trash" : "Recycle Bin"}: ${things(a.m, a.v)}?`,
+    pick_failed: a => `${a.ok} done, ${a.bad} not done: ${a.why}`,
+    move_title: a => `📁 Move: ${things(a.m, a.v)}`, move_pick: "Choose a folder…", move_new: "➕ New folder…", move_name: "New folder's name", move_go: "Move",
     eject: "⏏ Safely remove", eject_tip: "Press it before you pull the stick out, so the songs don't get damaged",
     eject_done: "You can pull the stick out now.",
     listen_first: "Listen here first", preview_fail: "Can't play it here. Press ↗ to watch it on YouTube.",
@@ -1377,6 +1416,7 @@ $("ejectUsb").onclick = async () => {
 // Songs on the computer
 // ===================================================================
 let FOLDERS = [], lastLib = "";
+let PICK = null, pickBusy = false;   // the paths of the picked songs, while picking
 $("openFolder").onclick = () => api("/api/open-folder", {});
 $("refreshLib").onclick = () => loadLibrary();
 // The main folder, shown in Settings and next to the download box.
@@ -1410,9 +1450,16 @@ async function loadLibrary() {
 const plain = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 function renderLibrary() {
   const q = plain($("libSearch").value.trim());
-  const key = lang + JSON.stringify(FOLDERS) + !!S + (S && S.jobs.length ? 1 : 0) + q;
+  const key = lang + JSON.stringify(FOLDERS) + !!S + (S && S.jobs.length ? 1 : 0) + q + !!PICK;
   if (key === lastLib) return; lastLib = key;
   const all = FOLDERS.flatMap(f => f.songs), video = all.filter(x => x.video).length;
+  if (PICK) {
+    const there = new Set(all.map(x => x.path));
+    PICK.forEach(p => there.has(p) || PICK.delete(p));   // songs that are gone
+    if (!all.length) PICK = null;
+  }
+  $("pickStart").hidden = all.length < 2 || !!PICK;
+  $("pickBar").hidden = !PICK; $("library").classList.toggle("picking", !!PICK);
   $("songCount").textContent = all.length ? "· " + things(all.length - video, video) : "";
   $("usbVideosLabel").hidden = !video;
   $("usbBox").hidden = !FOLDERS.length;            // nothing to copy yet
@@ -1428,18 +1475,81 @@ function renderLibrary() {
   if (!shown.length) { $("library").innerHTML = `<div class="empty">${esc(t("nothing_found"))}</div>`; return; }
   const open = new Set([...document.querySelectorAll(".lib-folder[open]")].map(d => d.dataset.f));
   $("library").innerHTML = shown.map(f => `<details class="lib-folder" data-f="${esc(f.folder)}" ${q || open.has(f.folder) || FOLDERS.length === 1 ? "open" : ""}>
-      <summary>📁 ${esc(f.folder || t("main_folder"))} <span class="count">${esc(things(f.songs.filter(x => !x.video).length, f.songs.filter(x => x.video).length))}</span>
+      <summary>${PICK ? `<input type="checkbox" data-pickf title="${esc(t("pick_folder"))}">` : ""}📁 ${esc(f.folder || t("main_folder"))} <span class="count">${esc(things(f.songs.filter(x => !x.video).length, f.songs.filter(x => x.video).length))}</span>
         <button class="small" data-open="${esc(f.folder)}">${esc(t("open"))}</button>
       </summary>
-      ${f.songs.map(s => `<div class="song ${playing === s.path ? "playing" : ""}" data-path="${esc(s.path)}">
+      ${f.songs.map(s => `<div class="song ${playing === s.path ? "playing" : ""}" data-path="${esc(s.path)}">${PICK ? `<input type="checkbox" data-pick aria-label="${esc(s.name)}">` : ""}
         <button class="icon play" data-play title="${esc(t(s.video ? "watch_here" : "listen"))}">${s.video ? "🎬" : playing === s.path && !$("player").paused ? "❚❚" : "▶"}</button>
         <img class="cv" loading="lazy" alt="" src="${esc(pathUrl("/api/cover/", s.path))}" onerror="this.style.visibility='hidden'">
         <span class="n" title="${esc(s.name)}">${esc(s.name)}</span><span class="sz">${fmtSize(s.size)}</span>
         <button class="icon edit" data-edit title="${esc(t("edit"))}">✏</button>
         <button class="icon del" data-del title="${esc(t("del"))}">🗑</button></div>`).join("")}
     </details>`).join("");
+  if (PICK) markPicks();
 }
 $("libSearch").oninput = renderLibrary;
+
+// ---- Many songs at once: move them or delete them
+const picked = () => FOLDERS.flatMap(f => f.songs).filter(x => PICK.has(x.path));
+const counts = list => { const v = list.filter(x => x.video).length; return { m: list.length - v, v }; };
+const shownPaths = el => [...el.querySelectorAll(".song")].map(r => r.dataset.path);
+function markPicks() {
+  document.querySelectorAll("#library .song").forEach(r => {
+    const on = PICK.has(r.dataset.path);
+    r.classList.toggle("picked", on); r.querySelector("[data-pick]").checked = on;
+  });
+  document.querySelectorAll("#library .lib-folder").forEach(d => {
+    const paths = shownPaths(d), on = paths.filter(p => PICK.has(p)).length, box = d.querySelector("[data-pickf]");
+    box.checked = on === paths.length; box.indeterminate = on > 0 && on < paths.length;
+  });
+  const shown = shownPaths($("library"));
+  $("pickAll").textContent = t(shown.length && shown.every(p => PICK.has(p)) ? "pack_none" : "pack_all");
+  if (!pickBusy) $("pickSum").textContent = t("pick_sum", counts(picked()));
+  $("pickMove").disabled = $("pickDel").disabled = pickBusy || !PICK.size;
+  $("pickAll").disabled = $("pickEnd").disabled = pickBusy;
+}
+function setPicks(paths, on) { if (pickBusy) return; paths.forEach(p => on ? PICK.add(p) : PICK.delete(p)); markPicks(); }
+function picking(on) { PICK = on ? new Set() : null; renderLibrary(); }
+$("pickStart").onclick = () => picking(true);
+$("pickEnd").onclick = () => picking(false);
+$("pickAll").onclick = () => { const s = shownPaths($("library")); setPicks(s, !s.every(p => PICK.has(p))); };
+// One after the other. What could not be done stays picked.
+async function forPicks(list, work, done) {
+  let ok = 0, why = "";
+  pickBusy = true; markPicks();
+  if (list.some(x => x.path === playing)) stopPlayer();
+  for (const [i, x] of list.entries()) {
+    $("pickSum").textContent = t("pick_busy", { i: i + 1, n: list.length });
+    try { await work(x); ok++; if (PICK) PICK.delete(x.path); } catch (e) { why = e.message; }
+  }
+  pickBusy = false;
+  if (ok === list.length) { PICK = null; toast(done, "ok"); } else toast(t("pick_failed", { ok, bad: list.length - ok, why }), "bad");
+  lastLib = ""; await loadLibrary(); renderLibrary(); poll();
+}
+$("pickDel").onclick = async () => {
+  const list = picked();
+  if (await ask(t("ask_delete_many", counts(list)), t("del"))) forPicks(list, x => api("/api/delete", { path: x.path }), t("deleted"));
+};
+$("pickMove").onclick = () => {
+  const list = picked(), from = new Set(list.map(folderOf));
+  const to = ["", ...FOLDERS.map(f => f.folder).filter(Boolean)].filter(f => from.size > 1 || !from.has(f));
+  $("moveTitle").textContent = t("move_title", counts(list));
+  $("moveTo").innerHTML = `<option value="?" disabled selected>${esc(t("move_pick"))}</option>` +
+    to.map(f => `<option value="/${esc(f)}">📁 ${esc(f || t("main_folder"))}</option>`).join("") + `<option value="+">${esc(t("move_new"))}</option>`;
+  $("moveNew").value = ""; $("moveTo").onchange(); $("move").showModal();
+};
+const folderOf = x => x.path.includes("/") ? x.path.slice(0, x.path.lastIndexOf("/")) : "";
+const moveTarget = () => $("moveTo").value === "+" ? $("moveNew").value.trim() : $("moveTo").value.slice(1);
+$("moveNew").oninput = () => { $("moveGo").disabled = $("moveTo").value === "?" || $("moveTo").value === "+" && !moveTarget(); };
+$("moveTo").onchange = () => {
+  const fresh = $("moveTo").value === "+";
+  $("moveNewBox").hidden = !fresh; $("moveNew").oninput(); if (fresh) $("moveNew").focus();
+};
+$("moveNew").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("moveGo").click(); } });
+$("moveGo").onclick = () => {
+  const folder = moveTarget(), list = picked(); $("move").close();
+  forPicks(list, x => folderOf(x) === folder ? null : api("/api/rename", { path: x.path, folder }), t("edit_done"));
+};
 
 // ---- Another name or another folder for a song
 let EDIT = null;
@@ -1468,7 +1578,9 @@ $("editSave").onclick = async () => {
 $("library").addEventListener("click", async e => {
   const o = e.target.closest("[data-open]");
   if (o) { e.preventDefault(); api("/api/open-folder", { folder: o.dataset.open }); return; }
+  if (e.target.matches("[data-pickf]")) { setPicks(shownPaths(e.target.closest(".lib-folder")), e.target.checked); markPicks(); return; }
   const row = e.target.closest(".song"); if (!row) return;
+  if (PICK && !e.target.closest("[data-play]")) { setPicks([row.dataset.path], !PICK.has(row.dataset.path)); markPicks(); return; }
   const path = row.dataset.path, isFilm = path.toLowerCase().endsWith(".mp4"), name = row.querySelector(".n").textContent;
   if (e.target.closest("[data-edit]")) { openEdit(path, name); return; }
   if (e.target.closest("[data-del]")) {
